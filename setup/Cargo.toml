@@ -1,0 +1,11 @@
+# SPDX-FileCopyrightText: 2026 Tim Hegemann <hegemann@informatik.uni-wuerzburg.de>
+# SPDX-License-Identifier: CC0-1.0
+
+[package]
+name = "tiny-dblp-setup"
+version.workspace = true
+edition.workspace = true
+description = "Build the Tiny DBLP SQLite database from a DBLP RDF dump"
+
+[dependencies]
+tiny-dblp-shared.workspace = true
