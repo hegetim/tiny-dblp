@@ -5,7 +5,19 @@
 name = "tiny-dblp-setup"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 description = "Build the Tiny DBLP SQLite database from a DBLP RDF dump"
 
 [dependencies]
 tiny-dblp-shared.workspace = true
+rusqlite.workspace = true
+tempfile.workspace = true
+anyhow = "1"
+clap = { version = "4", features = ["derive"] }
+flate2 = { version = "1", default-features = false, features = ["zlib-rs"] }
+oxrdf = "0.3"
+oxrdfio = "0.2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+time = { version = "0.3", features = ["formatting", "parsing"] }
+url = "2"

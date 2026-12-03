@@ -4,7 +4,12 @@
 
 # Tiny DBLP: Publines backend design
 
-Status: planning draft; records agreed scope and proposed implementation details.
+Status: architecture agreed; the serving schema in `docs/schema.md` is accepted.
+The shared model/schema, database lifecycle, and RDF importer are implemented.
+Sorted/shuffled development imports match. A full-snapshot build completed in
+about 3 h 47 min with a 4.08 GiB serving database; peak memory/staging space were
+not recorded. HTTP serving remains a follow-up milestone. See `docs/import.md` for
+implemented behavior; other provisional details below are not guarantees.
 Target: a new, separate repository, not a Rust workspace inside Publines.
 
 ## 1. Purpose and scope
@@ -30,10 +35,11 @@ Restore Publines author search and bibliography retrieval without depending on l
 - Retain normalized application data only, not raw RDF records.
 - Import the publication types currently supported by Publines: article, inproceedings, incollection, and phdthesis. Determine these using source bibliographic type information, not an assumed one-to-one mapping from broad RDF classes.
 - Authorship only; editorship does not establish membership in a bibliography.
-- Retain title, type, year, ordered authors, venue, pages/article number, volume/issue, DOI/document links, and informal status.
-- Retain person aliases and multiple primary/current affiliations; omit former affiliations initially. ORCID support is not required.
+- Retain title, type, year, ordered authors, venue, pages/article number, volume/issue, one selected external publication link, and informal status. Prefer an explicit `primaryDocumentPage`; otherwise prefer a DOI URL over other document URLs. If no external link exists, construct the DBLP record URL for the frontend entry. Do not retain alternate links.
+- Retain person aliases and multiple primary affiliation hints. When no usable primary affiliation is available, retain explicitly former affiliations as fallback hints labeled `formerly`. Store/return affiliation status separately from the name. Generic affiliations do not establish current/former status. ORCID support is not required.
 - Include people only if they author at least one valid, supported publication.
 - A valid publication must have a meaningful title, a year, and authors. Missing optional bibliographic fields must not cause rejection.
+- Exclude publications explicitly typed `dblp:Withdrawn`, regardless of other fields/types. Count these exclusions in import diagnostics. Retain a person only if they author at least one valid, supported, non-withdrawn publication.
 - Retain publications with partially unresolved authors, including consortia/group names. Preserve their author-list positions and source names for bibliography display; exclude unresolved entries from storyline membership and coauthor counting. Never fabricate a DBLP PID.
 - Use preferred names consistently for resolved people in search and bibliography responses; retain all aliases for searching. Unresolved entries retain their source names.
 - Agreed representation: nullable person reference/PID on each author-list entry, rather than a shared synthetic person identity. JSON uses `id: null` for unresolved credits.
@@ -71,7 +77,7 @@ Importer workstation:
 
 Serving target: 2 CPUs and approximately 1 GB RAM, as a soft resource budget on shared hardware, not a strict container cap. Avoid excessive sustained use or large transient spikes. Bound connection pools, SQLite caches, search candidates, and concurrent requests; report both process memory and available container/cache measurements during benchmarks.
 
-A full import has not yet been benchmarked. Do not promise that 150 GB is sufficient: staging tables, indexes, SQLite temporary files, and simultaneous old/new databases must be included in measurements. Stream decompression to avoid storing an uncompressed full dump.
+The full import has completed once (see `docs/import.md`), but peak staging disk and memory were not recorded. Do not promise that 150 GB is sufficient: staging tables, indexes, SQLite temporary files, and simultaneous old/new databases must be included in measurements. Stream decompression to avoid storing an uncompressed full dump.
 
 Manual deployment may stop the server, replace the database, and restart it. Read-only serving simplifies concurrency and prevents accidental database modifications.
 
@@ -168,7 +174,7 @@ Paths and field names are provisional.
       "id": "123/456",
       "name": "Example Author",
       "matchedName": "E. Author",
-      "affiliations": ["Example University"],
+      "affiliations": [{ "name": "Example University", "status": "primary" }],
       "ambiguous": false
     }
   ]

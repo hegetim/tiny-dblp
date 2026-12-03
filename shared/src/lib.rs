@@ -6,3 +6,6 @@
 //!
 //! Keep RDF import logic in `tiny-dblp-setup` and HTTP/search implementation in
 //! `tiny-dblp-service` so their dependencies remain independent.
+
+pub mod database;
+pub mod model;

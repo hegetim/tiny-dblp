@@ -1,0 +1,137 @@
+<https://dblp.org/rec/example/paper> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://dblp.org/rdf/schema#Reference> .
+<https://dblp.org/rec/example/paper> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://dblp.org/rdf/schema#Informal> .
+<https://dblp.org/rec/example/paper> <https://dblp.org/rdf/schema#bibtexType> <http://purl.org/net/nknouf/ns/bibtex#Inproceedings> .
+<https://dblp.org/rec/example/paper> <https://dblp.org/rdf/schema#title> "  A \"quoted\" \u00DCnicode title.  " .
+<https://dblp.org/rec/example/paper> <https://dblp.org/rdf/schema#yearOfPublication> "2026Z"^^<http://www.w3.org/2001/XMLSchema#gYear> .
+<https://dblp.org/rec/example/paper> <https://dblp.org/rdf/schema#authoredBy> <https://dblp.org/pid/example/a> .
+<https://dblp.org/rec/example/paper> <https://dblp.org/rdf/schema#authoredBy> <https://dblp.org/pid/example/b> .
+<https://dblp.org/rec/example/paper> <https://dblp.org/rdf/schema#authoredBy> <https://dblp.org/pid/example/group> .
+<https://dblp.org/rec/example/paper> <https://dblp.org/rdf/schema#authoredBy> <https://dblp.org/pid/example/unknown> .
+<https://dblp.org/rec/example/paper> <https://dblp.org/rdf/schema#hasSignature> _:a .
+<https://dblp.org/rec/example/paper> <https://dblp.org/rdf/schema#hasSignature> _:b .
+<https://dblp.org/rec/example/paper> <https://dblp.org/rdf/schema#hasSignature> _:group .
+<https://dblp.org/rec/example/paper> <https://dblp.org/rdf/schema#hasSignature> _:unknown .
+<https://dblp.org/rec/example/paper> <https://dblp.org/rdf/schema#hasSignature> _:repeat .
+<https://dblp.org/rec/example/paper> <https://dblp.org/rdf/schema#hasSignature> _:unresolved .
+<https://dblp.org/rec/example/paper> <https://dblp.org/rdf/schema#hasSignature> _:editor .
+<https://dblp.org/rec/example/paper> <https://dblp.org/rdf/schema#publishedAsPartOf> <https://dblp.org/rec/example/container> .
+<https://dblp.org/rec/example/paper> <https://dblp.org/rdf/schema#publishedInStream> <https://dblp.org/streams/example/conf> .
+<https://dblp.org/rec/example/paper> <https://dblp.org/rdf/schema#publishedInBook> "Legacy Conference" .
+<https://dblp.org/rec/example/paper> <https://dblp.org/rdf/schema#primaryDocumentPage> <https://publisher.example/primary> .
+<https://dblp.org/rec/example/paper> <https://dblp.org/rdf/schema#doi> <http://dx.doi.org/10.example/paper> .
+<https://dblp.org/rec/example/container> <https://dblp.org/rdf/schema#title> "Proceedings Container" .
+<https://dblp.org/rec/example/container> <https://dblp.org/rdf/schema#bibtexType> <http://purl.org/net/nknouf/ns/bibtex#Proceedings> .
+<https://dblp.org/streams/example/conf> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://dblp.org/rdf/schema#Conference> .
+<https://dblp.org/streams/example/conf> <https://dblp.org/rdf/schema#primaryStreamTitle> "Conference Series" .
+_:a <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://dblp.org/rdf/schema#AuthorSignature> .
+_:a <https://dblp.org/rdf/schema#signaturePublication> <https://dblp.org/rec/example/paper> .
+_:a <https://dblp.org/rdf/schema#signatureCreator> <https://dblp.org/pid/example/a> .
+_:a <https://dblp.org/rdf/schema#signatureOrdinal> "3"^^<http://www.w3.org/2001/XMLSchema#integer> .
+_:a <https://dblp.org/rdf/schema#signatureDblpName> "Old Author Name 0001" .
+_:b <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://dblp.org/rdf/schema#AuthorSignature> .
+_:b <https://dblp.org/rdf/schema#signaturePublication> <https://dblp.org/rec/example/paper> .
+_:b <https://dblp.org/rdf/schema#signatureCreator> <https://dblp.org/pid/example/b> .
+_:b <https://dblp.org/rdf/schema#signatureOrdinal> "1"^^<http://www.w3.org/2001/XMLSchema#integer> .
+_:group <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://dblp.org/rdf/schema#AuthorSignature> .
+_:group <https://dblp.org/rdf/schema#signaturePublication> <https://dblp.org/rec/example/paper> .
+_:group <https://dblp.org/rdf/schema#signatureCreator> <https://dblp.org/pid/example/group> .
+_:group <https://dblp.org/rdf/schema#signatureOrdinal> "5"^^<http://www.w3.org/2001/XMLSchema#integer> .
+_:unknown <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://dblp.org/rdf/schema#AuthorSignature> .
+_:unknown <https://dblp.org/rdf/schema#signaturePublication> <https://dblp.org/rec/example/paper> .
+_:unknown <https://dblp.org/rdf/schema#signatureCreator> <https://dblp.org/pid/example/unknown> .
+_:unknown <https://dblp.org/rdf/schema#signatureOrdinal> "7"^^<http://www.w3.org/2001/XMLSchema#integer> .
+_:repeat <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://dblp.org/rdf/schema#AuthorSignature> .
+_:repeat <https://dblp.org/rdf/schema#signaturePublication> <https://dblp.org/rec/example/paper> .
+_:repeat <https://dblp.org/rdf/schema#signatureCreator> <https://dblp.org/pid/example/a> .
+_:repeat <https://dblp.org/rdf/schema#signatureOrdinal> "9"^^<http://www.w3.org/2001/XMLSchema#integer> .
+_:unresolved <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://dblp.org/rdf/schema#AuthorSignature> .
+_:unresolved <https://dblp.org/rdf/schema#signaturePublication> <https://dblp.org/rec/example/paper> .
+_:unresolved <https://dblp.org/rdf/schema#signatureOrdinal> "10"^^<http://www.w3.org/2001/XMLSchema#integer> .
+_:unresolved <https://dblp.org/rdf/schema#signatureDblpName> "Unresolved Consortium" .
+_:editor <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://dblp.org/rdf/schema#EditorSignature> .
+_:editor <https://dblp.org/rdf/schema#signaturePublication> <https://dblp.org/rec/example/paper> .
+_:editor <https://dblp.org/rdf/schema#signatureCreator> <https://dblp.org/pid/example/editor> .
+_:editor <https://dblp.org/rdf/schema#signatureOrdinal> "1"^^<http://www.w3.org/2001/XMLSchema#integer> .
+<https://dblp.org/pid/example/a> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://dblp.org/rdf/schema#Person> .
+<https://dblp.org/pid/example/a> <https://dblp.org/rdf/schema#primaryCreatorName> "J\u00FCrgen M\u00FCller" .
+<https://dblp.org/pid/example/a> <https://dblp.org/rdf/schema#creatorName> "J. Mueller" .
+<https://dblp.org/pid/example/a> <https://dblp.org/rdf/schema#hasAffiliation> _:primary .
+<https://dblp.org/pid/example/a> <https://dblp.org/rdf/schema#hasAffiliation> _:oldA .
+_:primary <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://dblp.org/rdf/schema#PrimaryAffiliation> .
+_:primary <https://dblp.org/rdf/schema#affiliationInstitution> <https://dblp.org/inst/example> .
+_:primary <https://dblp.org/rdf/schema#affiliationInstitutionRawString> "Raw University Name" .
+<https://dblp.org/inst/example> <https://dblp.org/rdf/schema#primaryInstitutionName> "Current University" .
+_:oldA <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://dblp.org/rdf/schema#FormerAffiliation> .
+_:oldA <https://dblp.org/rdf/schema#affiliationInstitutionRawString> "Old University" .
+<https://dblp.org/pid/example/b> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://dblp.org/rdf/schema#AmbiguousCreator> .
+<https://dblp.org/pid/example/b> <https://dblp.org/rdf/schema#creatorName> "J\u00FCrgen M\u00FCller" .
+<https://dblp.org/pid/example/b> <https://dblp.org/rdf/schema#hasAffiliation> _:former .
+<https://dblp.org/pid/example/b> <https://dblp.org/rdf/schema#hasAffiliation> _:generic .
+_:former <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://dblp.org/rdf/schema#FormerAffiliation> .
+_:former <https://dblp.org/rdf/schema#affiliationInstitutionRawString> "Former University" .
+_:generic <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://dblp.org/rdf/schema#Affiliation> .
+_:generic <https://dblp.org/rdf/schema#affiliationInstitutionRawString> "Unknown Period University" .
+<https://dblp.org/pid/example/group> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://dblp.org/rdf/schema#Group> .
+<https://dblp.org/pid/example/group> <https://dblp.org/rdf/schema#primaryCreatorName> "Resolved Consortium" .
+<https://dblp.org/pid/example/unknown> <https://dblp.org/rdf/schema#primaryCreatorName> "Unknown Classification" .
+<https://dblp.org/pid/example/editor> <https://dblp.org/rdf/schema#primaryCreatorName> "Editor Only" .
+<https://dblp.org/pid/example/removed> <https://dblp.org/rdf/schema#primaryCreatorName> "Removed Author" .
+<https://dblp.org/rec/example/thesis> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://dblp.org/rdf/schema#Book> .
+<https://dblp.org/rec/example/thesis> <https://dblp.org/rdf/schema#bibtexType> <http://purl.org/net/nknouf/ns/bibtex#Phdthesis> .
+<https://dblp.org/rec/example/thesis> <https://dblp.org/rdf/schema#title> "Thesis" .
+<https://dblp.org/rec/example/thesis> <https://dblp.org/rdf/schema#yearOfPublication> "2025"^^<http://www.w3.org/2001/XMLSchema#gYear> .
+<https://dblp.org/rec/example/thesis> <https://dblp.org/rdf/schema#authoredBy> <https://dblp.org/pid/example/a> .
+<https://dblp.org/rec/example/thesis> <https://dblp.org/rdf/schema#hasSignature> _:thesis .
+<https://dblp.org/rec/example/thesis> <https://dblp.org/rdf/schema#thesisAcceptedBy> <https://dblp.org/inst/example> .
+<https://dblp.org/rec/example/thesis> <https://dblp.org/rdf/schema#thesisAcceptedBySchool> "Legacy School" .
+<https://dblp.org/rec/example/thesis> <https://dblp.org/rdf/schema#doi> <https://doi.org/10.example/thesis> .
+<https://dblp.org/rec/example/thesis> <https://dblp.org/rdf/schema#documentPage> <https://publisher.example/thesis> .
+_:thesis <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://dblp.org/rdf/schema#AuthorSignature> .
+_:thesis <https://dblp.org/rdf/schema#signaturePublication> <https://dblp.org/rec/example/thesis> .
+_:thesis <https://dblp.org/rdf/schema#signatureCreator> <https://dblp.org/pid/example/a> .
+_:thesis <https://dblp.org/rdf/schema#signatureOrdinal> "1"^^<http://www.w3.org/2001/XMLSchema#integer> .
+<https://dblp.org/rec/example/article> <https://dblp.org/rdf/schema#bibtexType> <http://purl.org/net/nknouf/ns/bibtex#Article> .
+<https://dblp.org/rec/example/article> <https://dblp.org/rdf/schema#title> "Article" .
+<https://dblp.org/rec/example/article> <https://dblp.org/rdf/schema#yearOfPublication> "2024"^^<http://www.w3.org/2001/XMLSchema#gYear> .
+<https://dblp.org/rec/example/article> <https://dblp.org/rdf/schema#authoredBy> <https://dblp.org/pid/example/b> .
+<https://dblp.org/rec/example/article> <https://dblp.org/rdf/schema#hasSignature> _:article .
+<https://dblp.org/rec/example/article> <https://dblp.org/rdf/schema#publishedInStream> <https://dblp.org/streams/example/journal> .
+<https://dblp.org/rec/example/article> <https://dblp.org/rdf/schema#publishedInJournal> "Legacy Journal" .
+<https://dblp.org/rec/example/article> <https://dblp.org/rdf/schema#publishedInJournalVolume> "S1" .
+<https://dblp.org/rec/example/article> <https://dblp.org/rdf/schema#publishedInJournalVolumeIssue> "special" .
+<https://dblp.org/rec/example/article> <https://dblp.org/rdf/schema#pagination> "12:1-12:9" .
+<https://dblp.org/rec/example/article> <https://dblp.org/rdf/schema#publicationNumber> "A42" .
+<https://dblp.org/rec/example/article> <https://dblp.org/rdf/schema#primaryDocumentPage> <javascript:alert(1)> .
+<https://dblp.org/rec/example/article> <https://dblp.org/rdf/schema#documentPage> <https://publisher.example/article> .
+<https://dblp.org/rec/example/article> <https://dblp.org/rdf/schema#documentPage> <http://dx.doi.org/10.example/article> .
+<https://dblp.org/streams/example/journal> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://dblp.org/rdf/schema#Journal> .
+<https://dblp.org/streams/example/journal> <https://dblp.org/rdf/schema#primaryStreamTitle> "Current Journal" .
+_:article <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://dblp.org/rdf/schema#AuthorSignature> .
+_:article <https://dblp.org/rdf/schema#signaturePublication> <https://dblp.org/rec/example/article> .
+_:article <https://dblp.org/rdf/schema#signatureCreator> <https://dblp.org/pid/example/b> .
+_:article <https://dblp.org/rdf/schema#signatureOrdinal> "1"^^<http://www.w3.org/2001/XMLSchema#integer> .
+<https://dblp.org/rec/example/optional> <https://dblp.org/rdf/schema#bibtexType> <http://purl.org/net/nknouf/ns/bibtex#Incollection> .
+<https://dblp.org/rec/example/optional> <https://dblp.org/rdf/schema#title> "Optional Metadata" .
+<https://dblp.org/rec/example/optional> <https://dblp.org/rdf/schema#yearOfPublication> "2023"^^<http://www.w3.org/2001/XMLSchema#gYear> .
+<https://dblp.org/rec/example/optional> <https://dblp.org/rdf/schema#authoredBy> <https://dblp.org/pid/example/a> .
+<https://dblp.org/rec/example/optional> <https://dblp.org/rdf/schema#hasSignature> _:optional .
+_:optional <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://dblp.org/rdf/schema#AuthorSignature> .
+_:optional <https://dblp.org/rdf/schema#signaturePublication> <https://dblp.org/rec/example/optional> .
+_:optional <https://dblp.org/rdf/schema#signatureCreator> <https://dblp.org/pid/example/a> .
+_:optional <https://dblp.org/rdf/schema#signatureOrdinal> "1"^^<http://www.w3.org/2001/XMLSchema#integer> .
+<https://dblp.org/rec/example/withdrawn> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://dblp.org/rdf/schema#Withdrawn> .
+<https://dblp.org/rec/example/withdrawn> <https://dblp.org/rdf/schema#bibtexType> <http://purl.org/net/nknouf/ns/bibtex#Article> .
+<https://dblp.org/rec/example/withdrawn> <https://dblp.org/rdf/schema#title> "Withdrawn but otherwise complete" .
+<https://dblp.org/rec/example/withdrawn> <https://dblp.org/rdf/schema#yearOfPublication> "2020"^^<http://www.w3.org/2001/XMLSchema#gYear> .
+<https://dblp.org/rec/example/withdrawn> <https://dblp.org/rdf/schema#authoredBy> <https://dblp.org/pid/example/removed> .
+<https://dblp.org/rec/example/withdrawn> <https://dblp.org/rdf/schema#hasSignature> _:withdrawn .
+_:withdrawn <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://dblp.org/rdf/schema#AuthorSignature> .
+_:withdrawn <https://dblp.org/rdf/schema#signaturePublication> <https://dblp.org/rec/example/withdrawn> .
+_:withdrawn <https://dblp.org/rdf/schema#signatureCreator> <https://dblp.org/pid/example/removed> .
+_:withdrawn <https://dblp.org/rdf/schema#signatureOrdinal> "1"^^<http://www.w3.org/2001/XMLSchema#integer> .
+<https://dblp.org/rec/example/missingyear> <https://dblp.org/rdf/schema#bibtexType> <http://purl.org/net/nknouf/ns/bibtex#Article> .
+<https://dblp.org/rec/example/missingyear> <https://dblp.org/rdf/schema#title> "Missing year" .
+<https://dblp.org/rec/example/missingyear> <https://dblp.org/rdf/schema#authoredBy> <https://dblp.org/pid/example/removed> .
+<https://dblp.org/rec/example/noauthors> <https://dblp.org/rdf/schema#bibtexType> <http://purl.org/net/nknouf/ns/bibtex#Article> .
+<https://dblp.org/rec/example/noauthors> <https://dblp.org/rdf/schema#title> "No authors" .
+<https://dblp.org/rec/example/noauthors> <https://dblp.org/rdf/schema#yearOfPublication> "2020"^^<http://www.w3.org/2001/XMLSchema#gYear> .
