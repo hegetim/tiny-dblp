@@ -85,7 +85,7 @@ pub fn import(options: &ImportOptions) -> Result<ImportReport> {
     // Fail on invalid metadata before processing an expensive source.
     database::initialize(&mut output, &options.metadata)?;
     output.execute_batch(
-        "PRAGMA journal_mode = DELETE; PRAGMA cache_size = -524288;
+        "PRAGMA journal_mode = DELETE; PRAGMA cache_size = -1048576;
                           PRAGMA temp_store = FILE;",
     )?;
     let mut staging = Connection::open(stage_file.path())?;
@@ -98,7 +98,13 @@ pub fn import(options: &ImportOptions) -> Result<ImportReport> {
         "Reading and staging {}",
         options.input.display()
     ));
-    stage::load(&options.input, &mut staging, &mut report, &mut progress)?;
+    stage::load(
+        &options.input,
+        &options.metadata.source_md5,
+        &mut staging,
+        &mut report,
+        &mut progress,
+    )?;
     progress.phase("Normalizing supported publications");
     normalize::populate(&staging, &mut output, &mut report, &mut progress)?;
     ensure!(

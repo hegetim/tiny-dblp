@@ -1,0 +1,103 @@
+{
+  "author": {
+    "id": "example/anna",
+    "name": "Anna Example",
+    "kind": "person",
+    "affiliations": [
+      {"name": "Example University", "status": "primary"}
+    ]
+  },
+  "authorsById": {
+    "example/ambiguous": {
+      "id": "example/ambiguous",
+      "name": "Nancy Example",
+      "kind": "ambiguous"
+    },
+    "example/anna": {
+      "id": "example/anna",
+      "name": "Anna Example",
+      "kind": "person"
+    },
+    "example/group": {
+      "id": "example/group",
+      "name": "Example Collaboration",
+      "kind": "group"
+    },
+    "example/unknown": {
+      "id": "example/unknown",
+      "name": "Example Creator",
+      "kind": "unknown"
+    }
+  },
+  "publications": [
+    {
+      "key": "conf/example/Example25",
+      "kind": "inproceedings",
+      "title": "Example proceedings paper.",
+      "year": 2025,
+      "informal": false,
+      "url": "https://example.org/papers/proceedings",
+      "authors": [
+        {"id": "example/anna"},
+        {"id": "example/group"},
+        {"id": "example/anna"}
+      ],
+      "booktitle": "Example Conference",
+      "pages": "7:1-7:14"
+    },
+    {
+      "key": "journals/example/Example25",
+      "kind": "article",
+      "title": "Example journal paper.",
+      "year": 2025,
+      "informal": true,
+      "url": "https://example.org/papers/journal",
+      "authors": [
+        {"id": "example/anna"},
+        {"id": "example/ambiguous"},
+        {"id": null, "name": "Unresolved Consortium"}
+      ],
+      "journal": "Example Journal",
+      "volume": "12",
+      "issue": "3-4",
+      "publicationNumber": "e123"
+    },
+    {
+      "key": "books/example/Chapter24",
+      "kind": "incollection",
+      "title": "Example book chapter.",
+      "year": 2024,
+      "informal": false,
+      "url": "https://example.org/books/chapter",
+      "authors": [
+        {"id": "example/anna"},
+        {"id": "example/unknown"}
+      ],
+      "booktitle": "Example Edited Book",
+      "pages": "12-19"
+    },
+    {
+      "key": "phd/example/Example23",
+      "kind": "phdthesis",
+      "title": "Example thesis.",
+      "year": 2023,
+      "informal": false,
+      "url": "https://dblp.org/rec/phd/example/Example23",
+      "authors": [
+        {"id": "example/anna"}
+      ],
+      "school": "School A and School B"
+    },
+    {
+      "key": "journals/example/Incomplete22",
+      "kind": "article",
+      "title": "Example paper without optional bibliographic fields.",
+      "year": 2022,
+      "informal": false,
+      "url": "https://dblp.org/rec/journals/example/Incomplete22",
+      "authors": [
+        {"id": "example/anna"}
+      ]
+    }
+  ]
+}

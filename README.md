@@ -7,6 +7,8 @@
 A lightweight, Publines-specific backend built from official DBLP RDF snapshots.
 See [the design document](tiny_dblp.md) for requirements and planned architecture,
 and [the accepted schema](docs/schema.md) for tables, constraints, and RDF mappings.
+The [API v1 contract](docs/api.md), [decision register](docs/api-decisions.md), and
+[JSON fixtures](docs/api-fixtures/README.md) define the planned Publines protocol.
 
 ## Workspace
 
@@ -32,13 +34,17 @@ cargo fmt --all -- --check
 cargo build --workspace --release
 ```
 
-Run the importer (see [RDF import instructions](docs/import.md) for arguments).
-The service executable is still a scaffold:
+Run the importer (see [RDF import instructions](docs/import.md) for arguments)
+or the [read-only JSON service](docs/service.md):
 
 ```sh
 cargo run -p tiny-dblp-setup -- <arguments>
-cargo run -p tiny-dblp-service -- <arguments>
+TINY_DBLP_DB=/workspace/data/dblp/output/development-v2.sqlite \
+  cargo run -p tiny-dblp-service
 ```
+
+The service defaults to `127.0.0.1:8080`. Try `/readyz`, `/api/v1/info`,
+`/api/v1/authors?q=thom+d`, or `/api/v1/publications?author=34/1878`.
 
 Release executables are written to `target/release/tiny-dblp-setup` and
 `target/release/tiny-dblp-service`.
@@ -50,14 +56,22 @@ disk-backed staging and normalization, then publishes a validated database witho
 overwriting existing files. Sorted/shuffled development imports match (117
 publications, 248 creators). A full-snapshot import completed successfully in
 about 3 h 47 min, producing 8,738,175 publications and 4,244,698 creators in a
-4.08 GiB database; see [import results and warnings](docs/import.md#full-snapshot-baseline).
-HTTP endpoints and search ranking in `service` are not implemented yet.
+4.08 GiB database. The cache-tuned schema-2 rebuild completed in about 1 h 17 min
+with 4.87 GiB peak RSS: roughly 3x faster, with unchanged retained counts. See
+[import benchmarks and warnings](docs/import.md#full-snapshot-v2-benchmark).
+Version 0.2.0 writes schema version 2: setup requires `--source-md5`, verifies
+compressed input while streaming, and caches retained publication/author counts
+in metadata during finalization. Old artifacts are not migrated or modified;
+rebuild to a new path. `service` implements API v1 with bounded read-only queries,
+FTS5 prefix/alias search, complete dictionary-packed bibliographies, cached
+info/readiness, and explicit overload/errors. Contract fixtures and dev-v2 HTTP
+checks pass. The frontend adapter and full-data serving benchmarks remain work.
 
 Database lifecycle helpers are in `tiny_dblp_shared::database`:
 
 - `initialize`: create an empty, versioned database with incomplete build metadata.
-- `finalize`: validate content, rebuild/check FTS, collect statistics, and atomically
-  mark the build complete; return nonfatal diagnostic counts.
+- `finalize`: validate content, cache publication/author row counts, rebuild/check
+  FTS, collect statistics, and atomically mark complete; return nonfatal diagnostics.
 - `open_read_only`: open an existing completed database with cheap compatibility
   checks, without creating files or running full integrity scans.
 

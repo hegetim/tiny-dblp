@@ -12,7 +12,7 @@ use rusqlite::{Connection, OpenFlags, OptionalExtension, TransactionBehavior, pa
 use crate::model::{BuildMetadata, DatabaseMetadata};
 
 pub const APPLICATION_ID: i32 = 0x5444_4250;
-pub const SCHEMA_VERSION: i32 = 1;
+pub const SCHEMA_VERSION: i32 = 2;
 const SCHEMA: &str = include_str!("schema.sql");
 
 type Result<T> = std::result::Result<T, DatabaseError>;
@@ -80,9 +80,8 @@ fn validate_metadata(build: &BuildMetadata) -> Result<()> {
             return Err(DatabaseError::InvalidMetadata(field));
         }
     }
-    if let Some(md5) = &build.source_md5
-        && (md5.len() != 32 || !md5.bytes().all(|byte| byte.is_ascii_hexdigit()))
-    {
+    let md5 = &build.source_md5;
+    if md5.len() != 32 || !md5.bytes().all(|byte| byte.is_ascii_hexdigit()) {
         return Err(DatabaseError::InvalidMetadata("source_md5"));
     }
     Ok(())
@@ -143,7 +142,8 @@ pub fn metadata(conn: &Connection) -> Result<DatabaseMetadata> {
     let metadata = conn
         .query_row(
             "SELECT source_snapshot, source_filename, source_md5, built_at,
-                importer_version, complete FROM database_metadata WHERE id = 1",
+                importer_version, complete, publication_count, author_count
+             FROM database_metadata WHERE id = 1",
             [],
             |row| {
                 Ok(DatabaseMetadata {
@@ -155,12 +155,22 @@ pub fn metadata(conn: &Connection) -> Result<DatabaseMetadata> {
                         importer_version: row.get(4)?,
                     },
                     complete: row.get(5)?,
+                    publication_count: row.get(6)?,
+                    author_count: row.get(7)?,
                 })
             },
         )
         .optional()?
         .ok_or(DatabaseError::MissingMetadata)?;
     validate_metadata(&metadata.build)?;
+    for (field, count) in [
+        ("publication_count", metadata.publication_count),
+        ("author_count", metadata.author_count),
+    ] {
+        if count.is_some_and(|value| value < 0) || (metadata.complete && count.is_none()) {
+            return Err(DatabaseError::InvalidMetadata(field));
+        }
+    }
     Ok(metadata)
 }
 
@@ -290,6 +300,12 @@ pub fn finalize_with_progress(
             |row| row.get(0),
         )?,
     };
+    progress("Caching publication and author counts");
+    tx.execute_batch(
+        "UPDATE database_metadata SET
+         publication_count = (SELECT count(*) FROM publications),
+         author_count = (SELECT count(*) FROM people) WHERE id = 1;",
+    )?;
     progress("Building author-name FTS index");
     tx.execute_batch("INSERT INTO person_name_fts(person_name_fts) VALUES ('rebuild');")?;
     progress("Checking author-name FTS index");

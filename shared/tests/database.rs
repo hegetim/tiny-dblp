@@ -12,7 +12,7 @@ fn build() -> BuildMetadata {
     BuildMetadata {
         source_snapshot: "2026-12-01".into(),
         source_filename: "dblp-2026-12-01.nt.gz".into(),
-        source_md5: Some("30e77551019726c87fd30cca222c4aab".into()),
+        source_md5: "30e77551019726c87fd30cca222c4aab".into(),
         built_at: "2026-12-03T00:00:00Z".into(),
         importer_version: env!("CARGO_PKG_VERSION").into(),
     }
@@ -104,7 +104,8 @@ fn finalization_progress_reports_success_only_after_validation_and_commit() {
     let mut conn = valid();
     let mut steps = Vec::new();
     database::finalize_with_progress(&mut conn, |step| steps.push(step)).unwrap();
-    assert_eq!(steps.len(), 8);
+    assert_eq!(steps.len(), 9);
+    assert!(steps.contains(&"Caching publication and author counts"));
     assert_eq!(
         steps.first(),
         Some(&"Validating foreign keys and serving data")
@@ -140,6 +141,8 @@ fn initializes_versioned_incomplete_database_and_enforces_foreign_keys() {
     let metadata = database::metadata(&conn).unwrap();
     assert_eq!(metadata.build, build());
     assert!(!metadata.complete);
+    assert_eq!(metadata.publication_count, None);
+    assert_eq!(metadata.author_count, None);
     assert!(matches!(
         database::check_ready(&conn),
         Err(DatabaseError::Incomplete)
@@ -214,7 +217,7 @@ fn initialization_rejects_bad_metadata_and_nested_transactions() {
         0
     );
     metadata = build();
-    metadata.source_md5 = Some("not an md5".into());
+    metadata.source_md5 = "not an md5".into();
     assert!(matches!(
         database::initialize(&mut conn, &metadata),
         Err(DatabaseError::InvalidMetadata("source_md5"))
@@ -246,7 +249,13 @@ fn constraints_protect_ids_types_years_and_credit_shapes() {
         "INSERT INTO publication_authors VALUES (1, 2, NULL, '   ')",
         "INSERT INTO publication_authors VALUES (1, 2, 1, 'Both forms')",
         "INSERT INTO publication_authors VALUES (999, 2, 1, NULL)",
-        "INSERT INTO database_metadata VALUES (2, 'date', 'file', NULL, 'time', 'version', 0)",
+        "INSERT INTO database_metadata(id, source_snapshot, source_filename, source_md5, built_at, importer_version)
+         VALUES (2, 'date', 'file', '30e77551019726c87fd30cca222c4aab', 'time', 'version')",
+        "UPDATE database_metadata SET source_md5 = NULL",
+        "UPDATE database_metadata SET source_md5 = 'gggggggggggggggggggggggggggggggg'",
+        "UPDATE database_metadata SET publication_count = -1",
+        "UPDATE database_metadata SET author_count = -1",
+        "UPDATE database_metadata SET complete = 1",
     ] {
         assert!(conn.execute_batch(sql).is_err(), "should reject: {sql}");
     }
@@ -284,7 +293,10 @@ fn finalized_artifact_preserves_homonyms_ordered_credits_and_diagnostics() {
     assert_eq!(report.unresolved_credits, 1);
     assert_eq!(report.duplicate_author_pid_groups, 1);
     assert_eq!(report.unknown_creator_kinds, 1);
-    assert!(database::check_ready(&conn).unwrap().complete);
+    let metadata = database::check_ready(&conn).unwrap();
+    assert!(metadata.complete);
+    assert_eq!(metadata.publication_count, Some(1));
+    assert_eq!(metadata.author_count, Some(4));
     let positions: Vec<i64> = conn
         .prepare("SELECT position FROM publication_authors ORDER BY position")
         .unwrap()
@@ -403,6 +415,30 @@ fn finalization_rejects_semantic_orphans_and_rolls_back() {
 }
 
 #[test]
+fn cached_counts_and_fts_roll_back_on_late_finalization_failure() {
+    let mut conn = valid();
+    conn.execute_batch(
+        "CREATE TRIGGER reject_complete BEFORE UPDATE OF complete ON database_metadata
+         WHEN NEW.complete = 1 BEGIN SELECT RAISE(ABORT, 'test late failure'); END;",
+    )
+    .unwrap();
+    let mut steps = Vec::new();
+    assert!(database::finalize_with_progress(&mut conn, |step| steps.push(step)).is_err());
+    assert!(steps.contains(&"Caching publication and author counts"));
+    assert!(steps.contains(&"Committing finalized database"));
+    let metadata = database::metadata(&conn).unwrap();
+    assert!(!metadata.complete);
+    assert_eq!(metadata.publication_count, None);
+    assert_eq!(metadata.author_count, None);
+    assert!(matches(&conn, "thomas*").is_empty());
+    conn.execute_batch("DROP TRIGGER reject_complete").unwrap();
+    database::finalize(&mut conn).unwrap();
+    let metadata = database::check_ready(&conn).unwrap();
+    assert_eq!(metadata.publication_count, Some(1));
+    assert_eq!(metadata.author_count, Some(1));
+}
+
+#[test]
 fn detects_foreign_key_violations_even_if_writer_disabled_enforcement() {
     let mut conn = valid();
     conn.pragma_update(None, "foreign_keys", false).unwrap();
@@ -428,12 +464,14 @@ fn rejects_wrong_headers_missing_metadata_and_incomplete_artifacts() {
     ));
     conn.pragma_update(None, "application_id", APPLICATION_ID)
         .unwrap();
-    conn.pragma_update(None, "user_version", SCHEMA_VERSION + 1)
-        .unwrap();
-    assert!(matches!(
-        database::check_ready(&conn),
-        Err(DatabaseError::WrongVersion { .. })
-    ));
+    for unsupported in [SCHEMA_VERSION - 1, SCHEMA_VERSION + 1] {
+        conn.pragma_update(None, "user_version", unsupported)
+            .unwrap();
+        assert!(matches!(
+            database::check_ready(&conn),
+            Err(DatabaseError::WrongVersion { actual }) if actual == unsupported
+        ));
+    }
     conn.pragma_update(None, "user_version", SCHEMA_VERSION)
         .unwrap();
     conn.execute("DELETE FROM database_metadata", []).unwrap();

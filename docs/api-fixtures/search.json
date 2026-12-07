@@ -1,0 +1,27 @@
+{
+  "authors": [
+    {
+      "id": "example/ambiguous",
+      "name": "Nancy Example",
+      "kind": "ambiguous",
+      "affiliations": []
+    },
+    {
+      "id": "example/nancy",
+      "name": "Nancy Example",
+      "kind": "person",
+      "affiliations": [
+        {"name": "Former Institute", "status": "former"}
+      ]
+    },
+    {
+      "id": "example/anna",
+      "name": "Anna Example",
+      "kind": "person",
+      "affiliations": [
+        {"name": "Example University", "status": "primary"}
+      ],
+      "matchedName": "Nancy Example"
+    }
+  ]
+}

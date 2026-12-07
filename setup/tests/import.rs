@@ -26,19 +26,31 @@ fn options(dir: &TempDir) -> ImportOptions {
         metadata: BuildMetadata {
             source_snapshot: "2026-12-01".into(),
             source_filename: "source.nt.gz".into(),
-            source_md5: None,
+            source_md5: "00000000000000000000000000000000".into(),
             built_at: "2026-12-03T00:00:00Z".into(),
             importer_version: env!("CARGO_PKG_VERSION").into(),
         },
     }
 }
 
+fn write_input(options: &mut ImportOptions, bytes: &[u8]) {
+    fs::write(&options.input, bytes).unwrap();
+    options.metadata.source_md5 = format!("{:x}", md5::compute(bytes));
+}
+
 fn run(text: &str) -> (TempDir, ImportOptions, ImportReport, Connection) {
     let dir = TempDir::new().unwrap();
-    let options = options(&dir);
-    fs::write(&options.input, gzip(text.as_bytes())).unwrap();
+    let mut options = options(&dir);
+    write_input(&mut options, &gzip(text.as_bytes()));
     let report = import(&options).unwrap();
     let conn = database::open_read_only(&options.output).unwrap();
+    let metadata = database::metadata(&conn).unwrap();
+    assert_eq!(metadata.build.source_md5, options.metadata.source_md5);
+    assert_eq!(
+        metadata.publication_count,
+        Some(report.publications_written as i64)
+    );
+    assert_eq!(metadata.author_count, Some(report.people_written as i64));
     assert_eq!(fs::read_dir(&options.staging_dir).unwrap().count(), 0);
     (dir, options, report, conn)
 }
@@ -244,13 +256,79 @@ fn arbitrary_order_and_duplicate_triples_produce_identical_database_content() {
 #[test]
 fn concatenated_gzip_members_are_read_as_one_graph() {
     let dir = TempDir::new().unwrap();
-    let options = options(&dir);
+    let mut options = options(&dir);
     let mut members = gzip(FIXTURE.as_bytes());
     members.extend(gzip(FIXTURE.as_bytes()));
-    fs::write(&options.input, members).unwrap();
+    write_input(&mut options, &members);
     let report = import(&options).unwrap();
     assert_eq!(report.publications_written, 4);
     assert_eq!(report.triples_read as usize, FIXTURE.lines().count() * 2);
+}
+
+#[test]
+fn md5_covers_compressed_bytes_and_mismatch_never_publishes() {
+    let dir = TempDir::new().unwrap();
+    let mut options = options(&dir);
+    let compressed = gzip(FIXTURE.as_bytes());
+    write_input(&mut options, &compressed);
+    let actual = options.metadata.source_md5.clone();
+    // A checksum of the RDF text is not the checksum of the source .gz file.
+    options.metadata.source_md5 = format!("{:x}", md5::compute(FIXTURE.as_bytes()));
+    assert_ne!(options.metadata.source_md5, actual);
+    let error = format!("{:#}", import(&options).unwrap_err());
+    assert!(error.contains("MD5 mismatch"), "{error}");
+    assert!(error.contains(&actual), "{error}");
+    assert!(!options.output.exists());
+    assert_eq!(fs::read_dir(&options.staging_dir).unwrap().count(), 0);
+    assert!(!fs::read_dir(dir.path()).unwrap().any(|entry| {
+        entry
+            .unwrap()
+            .file_name()
+            .to_string_lossy()
+            .starts_with(".tiny-dblp-build-")
+    }));
+    // Hex case is irrelevant; all original bytes still match this expectation.
+    options.metadata.source_md5 = actual.to_ascii_uppercase();
+    import(&options).unwrap();
+    let conn = database::open_read_only(&options.output).unwrap();
+    assert_eq!(
+        database::metadata(&conn).unwrap().build.source_md5,
+        options.metadata.source_md5
+    );
+}
+
+#[test]
+fn malformed_or_empty_md5_is_rejected_before_parsing() {
+    for invalid in [String::new(), "bad".into(), "g".repeat(32), "0".repeat(31)] {
+        let dir = TempDir::new().unwrap();
+        let mut options = options(&dir);
+        write_input(&mut options, b"not even gzip");
+        options.metadata.source_md5 = invalid;
+        let error = format!("{:#}", import(&options).unwrap_err());
+        assert!(error.contains("source_md5"), "{error}");
+        assert!(!options.output.exists());
+        assert_eq!(fs::read_dir(&options.staging_dir).unwrap().count(), 0);
+    }
+}
+
+#[test]
+fn cli_requires_expected_md5() {
+    let dir = TempDir::new().unwrap();
+    let options = options(&dir);
+    let output = Command::new(env!("CARGO_BIN_EXE_tiny-dblp-setup"))
+        .arg("--input")
+        .arg(&options.input)
+        .arg("--output")
+        .arg(&options.output)
+        .arg("--staging-dir")
+        .arg(&options.staging_dir)
+        .args(["--snapshot", "2026-12-01"])
+        .output()
+        .unwrap();
+    assert!(!output.status.success());
+    assert!(String::from_utf8_lossy(&output.stderr).contains("--source-md5"));
+    assert!(!options.output.exists());
+    assert!(!options.staging_dir.exists());
 }
 
 #[test]
@@ -292,8 +370,8 @@ fn signature_conflicts_skip_publications_without_leaving_orphan_people() {
 
 fn expect_failure(bytes: Vec<u8>, message: &str) {
     let dir = TempDir::new().unwrap();
-    let options = options(&dir);
-    fs::write(&options.input, bytes).unwrap();
+    let mut options = options(&dir);
+    write_input(&mut options, &bytes);
     let error = import(&options).unwrap_err();
     assert!(format!("{error:#}").contains(message), "{error:#}");
     assert!(!options.output.exists());
@@ -490,8 +568,8 @@ fn diagnostics_have_bounded_examples_per_category() {
 #[test]
 fn cli_progress_stays_on_stderr_and_json_report_is_unchanged() {
     let dir = TempDir::new().unwrap();
-    let options = options(&dir);
-    fs::write(&options.input, gzip(FIXTURE.as_bytes())).unwrap();
+    let mut options = options(&dir);
+    write_input(&mut options, &gzip(FIXTURE.as_bytes()));
     let output = Command::new(env!("CARGO_BIN_EXE_tiny-dblp-setup"))
         .arg("--input")
         .arg(&options.input)
@@ -499,7 +577,8 @@ fn cli_progress_stays_on_stderr_and_json_report_is_unchanged() {
         .arg(&options.output)
         .arg("--staging-dir")
         .arg(&options.staging_dir)
-        .args(["--snapshot", "2026-12-01"])
+        .args(["--snapshot", "2026-12-01", "--source-md5"])
+        .arg(&options.metadata.source_md5)
         .output()
         .unwrap();
     assert!(
@@ -516,9 +595,12 @@ fn cli_progress_stays_on_stderr_and_json_report_is_unchanged() {
     let mut previous = 0;
     for message in [
         "Reading and staging",
+        "Verifying compressed input MD5",
+        "Compressed input MD5 verified",
         "Building publication candidate list",
         "Normalizing supported publications",
         "Validating foreign keys",
+        "Caching publication and author counts",
         "Building author-name FTS index",
         "Checking author-name FTS index",
         "Collecting SQLite query statistics",
@@ -549,7 +631,8 @@ fn cli_help_and_invalid_snapshot() {
         .arg(&options.output)
         .arg("--staging-dir")
         .arg(&options.staging_dir)
-        .args(["--snapshot", "2026-02-31"])
+        .args(["--snapshot", "2026-02-31", "--source-md5"])
+        .arg(&options.metadata.source_md5)
         .output()
         .unwrap();
     assert!(!output.status.success());
@@ -568,12 +651,19 @@ fn development_graphs_match() {
         let dir = TempDir::new().unwrap();
         let mut options = options(&dir);
         options.input = data.join(name);
+        options.metadata.source_filename = name.into();
+        options.metadata.source_md5 =
+            format!("{:x}", md5::compute(fs::read(&options.input).unwrap()));
         let report = import(&options).unwrap();
         assert_eq!(report.publications_written, 117);
         assert_eq!(report.people_written, 248);
         assert_eq!(report.unresolved_credits, 0);
         assert_eq!(report.diagnostics["withdrawn_publications"], 2);
         let conn = database::open_read_only(&options.output).unwrap();
+        let metadata = database::metadata(&conn).unwrap();
+        assert_eq!(metadata.publication_count, Some(117));
+        assert_eq!(metadata.author_count, Some(248));
+        assert_eq!(metadata.build.source_md5, options.metadata.source_md5);
         for (pid, expected) in [("250/0548", 13), ("34/1878", 54)] {
             let count: i64 = conn
                 .query_row(

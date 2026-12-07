@@ -5,10 +5,15 @@ CREATE TABLE database_metadata (
     id               INTEGER PRIMARY KEY CHECK (id = 1),
     source_snapshot  TEXT NOT NULL,
     source_filename  TEXT NOT NULL,
-    source_md5       TEXT,           -- provenance, not proof of verification
+    source_md5       TEXT NOT NULL CHECK (
+        length(source_md5) = 32 AND source_md5 NOT GLOB '*[^0-9a-fA-F]*'
+    ),                              -- verified by setup against compressed input
     built_at         TEXT NOT NULL,  -- UTC RFC 3339
     importer_version TEXT NOT NULL,
-    complete         INTEGER NOT NULL DEFAULT 0 CHECK (complete IN (0, 1))
+    publication_count INTEGER CHECK (publication_count >= 0),
+    author_count     INTEGER CHECK (author_count >= 0),
+    complete         INTEGER NOT NULL DEFAULT 0 CHECK (complete IN (0, 1)),
+    CHECK (complete = 0 OR (publication_count IS NOT NULL AND author_count IS NOT NULL))
 ) STRICT;
 
 CREATE TABLE people (

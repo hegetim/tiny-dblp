@@ -7,11 +7,11 @@
 use std::{
     collections::{BTreeMap, BTreeSet},
     fs::File,
-    io::BufReader,
+    io::{self, BufReader, Read},
     path::Path,
 };
 
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, ensure};
 use flate2::read::MultiGzDecoder;
 use oxrdf::{NamedOrBlankNode, Term};
 use oxrdfio::{RdfFormat, RdfParser};
@@ -146,8 +146,23 @@ fn value(term: &Term, shape: Shape) -> Option<String> {
     }
 }
 
+/// Hash exactly the compressed bytes read, below gzip buffering/decompression.
+struct Md5Reader<R> {
+    inner: R,
+    context: md5::Context,
+}
+
+impl<R: Read> Read for Md5Reader<R> {
+    fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
+        let count = self.inner.read(buffer)?;
+        self.context.consume(&buffer[..count]);
+        Ok(count)
+    }
+}
+
 pub(crate) fn load(
     path: &Path,
+    expected_md5: &str,
     conn: &mut Connection,
     report: &mut ImportReport,
     progress: &mut crate::progress::Progress,
@@ -156,13 +171,17 @@ pub(crate) fn load(
     // OFF is limited to disposable staging, never the serving database.
     conn.execute_batch(
         "PRAGMA journal_mode = OFF; PRAGMA synchronous = OFF;
-        PRAGMA temp_store = FILE; PRAGMA cache_size = -4194304;
+        PRAGMA temp_store = FILE; PRAGMA cache_size = -16777216;
         CREATE TABLE facts(subject TEXT NOT NULL, predicate INTEGER NOT NULL,
         value TEXT NOT NULL, PRIMARY KEY(subject, predicate, value)) STRICT, WITHOUT ROWID;",
     )?;
+    let mut input = Md5Reader {
+        inner: File::open(path)?,
+        context: md5::Context::new(),
+    };
     let reader = BufReader::with_capacity(
         1024 * 1024,
-        MultiGzDecoder::new(BufReader::with_capacity(1024 * 1024, File::open(path)?)),
+        MultiGzDecoder::new(BufReader::with_capacity(1024 * 1024, &mut input)),
     );
     let parser = RdfParser::from_format(RdfFormat::NTriples).for_reader(reader);
     conn.execute_batch("BEGIN")?;
@@ -208,6 +227,13 @@ pub(crate) fn load(
         ),
         true,
     );
+    progress.message("Verifying compressed input MD5");
+    let actual_md5 = format!("{:x}", input.context.finalize());
+    ensure!(
+        actual_md5.eq_ignore_ascii_case(expected_md5),
+        "compressed input MD5 mismatch: expected {expected_md5}, computed {actual_md5}"
+    );
+    progress.message(format_args!("Compressed input MD5 verified: {actual_md5}"));
     progress.phase("Building publication candidate list from staged facts");
     // One sequential scan; no global in-memory collection of publications.
     conn.execute_batch(&format!(

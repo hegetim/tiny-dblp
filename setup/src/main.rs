@@ -31,9 +31,9 @@ struct Args {
     /// Source snapshot date, YYYY-MM-DD.
     #[arg(long)]
     snapshot: String,
-    /// Optional checksum provenance. Verify separately; this does not verify MD5.
+    /// Required expected MD5 of the compressed input; abort on mismatch.
     #[arg(long)]
-    source_md5: Option<String>,
+    source_md5: String,
 }
 
 fn main() -> Result<()> {

@@ -1,0 +1,16 @@
+{
+  "dataset": {
+    "snapshot": "2026-12-01",
+    "builtAt": "2026-12-03T17:10:30Z",
+    "sourceMD5": "30e77551019726c87fd30cca222c4aab",
+    "importerVersion": "0.1.0",
+    "publicationCount": 8738175,
+    "authorCount": 4244698
+  },
+  "search": {
+    "minQueryLength": 3,
+    "maxQueryLength": 64,
+    "maxQueryTokens": 8,
+    "resultLimit": 25
+  }
+}

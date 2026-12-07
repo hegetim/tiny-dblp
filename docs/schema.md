@@ -6,8 +6,14 @@
 
 Status: accepted. The serving schema and database lifecycle are implemented in
 [`shared`](../shared/src/lib.rs). The [RDF importer](import.md) implements staging
-and normalization in `setup`; the HTTP service is follow-up work. This refines the storage model in [the design document](../tiny_dblp.md),
+and normalization in `setup`; the [HTTP service](service.md) reads this artifact.
+This refines the storage model in [the design document](../tiny_dblp.md),
 informed by the real development dataset.
+
+Schema version 2 implements the [API v1 contract](api.md)'s cached publication/
+author counts in `database_metadata` and mandatory source MD5. Setup verifies that
+checksum against the compressed input. Existing version-1 artifacts are not
+modified or migrated; rebuild to a new path when adopting version 2.
 
 ## 1. Design decisions
 
@@ -60,16 +66,21 @@ bundled SQLite must also include FTS5.
 ```sql
 PRAGMA foreign_keys = ON;
 PRAGMA application_id = 0x54444250; -- ASCII TDBP
-PRAGMA user_version = 1;           -- serving schema version
+PRAGMA user_version = 2;           -- serving schema version
 
 CREATE TABLE database_metadata (
     id               INTEGER PRIMARY KEY CHECK (id = 1),
     source_snapshot  TEXT NOT NULL,
     source_filename  TEXT NOT NULL,
-    source_md5       TEXT,           -- provenance, not proof of verification
+    source_md5       TEXT NOT NULL CHECK (
+        length(source_md5) = 32 AND source_md5 NOT GLOB '*[^0-9a-fA-F]*'
+    ),                              -- verified by setup against compressed input
     built_at         TEXT NOT NULL,  -- UTC RFC 3339
     importer_version TEXT NOT NULL,
-    complete         INTEGER NOT NULL DEFAULT 0 CHECK (complete IN (0, 1))
+    publication_count INTEGER CHECK (publication_count >= 0),
+    author_count     INTEGER CHECK (author_count >= 0),
+    complete         INTEGER NOT NULL DEFAULT 0 CHECK (complete IN (0, 1)),
+    CHECK (complete = 0 OR (publication_count IS NOT NULL AND author_count IS NOT NULL))
 ) STRICT;
 
 CREATE TABLE people (
@@ -142,6 +153,12 @@ CREATE VIRTUAL TABLE person_name_fts USING fts5 (
 
 ### Why these constraints?
 
+- Source MD5 is required and must be 32 hexadecimal digits. File verification
+  belongs to setup; SQL cannot prove which input a caller used.
+- `publication_count`/`author_count` are NULL while building and populated from
+  the final tables within finalization's transaction. A complete marker requires
+  both nonnegative counts; a failure rolls back the counts and marker together.
+  Author counts include all retained creator kinds, not aliases or credit rows.
 - PID and publication-key uniqueness prevent identity duplication.
 - Names are deliberately **not globally unique**: homonyms are valid.
 - `(person_id, name)` removes repeated aliases for the same identity without
@@ -277,8 +294,7 @@ lexicographically after deduplication for deterministic output; diagnose multipl
 conflicting primary URLs. Do not retain the discarded alternatives.
 
 Store the result in `publications.link_url`. If no usable external URL exists,
-store NULL and have the API/adapter use the constructed DBLP record URL as the
-entry's link. Thus the frontend still receives exactly one usable entry link.
+store NULL and have the API construct the DBLP record URL as the entry's link. Thus the frontend still receives exactly one usable entry link.
 DBLP backlinks are constructed from PIDs/keys, not duplicated in storage.
 
 ## 5. Search indexing
@@ -307,7 +323,7 @@ aliases in Rust, then deduplicate by person ID.
 it is not general transliteration or full Unicode case folding. Explicit matching
 rules for initials and non-Latin scripts remain future refinements.
 
-No typo-specific index is included in version 1. Add one only after prefix/alias
+No typo-specific index is included in the current schema. Add one only after prefix/alias
 search works and full-scale measurements justify its design.
 
 ## 6. Lookup/index strategy
@@ -326,9 +342,9 @@ Cartesian product. A request-local temporary table of selected publication IDs i
 one option that avoids enormous `IN` parameter lists on read-only main databases.
 
 No year/title/venue index is proposed yet: there are no corresponding backend
-filters, and indexing unused access paths increases database size. API output can
-be ordered by `(year, dblp_key)` and credits by source position; this ordering is
-a proposal, not a dependency of the storyline algorithm.
+filters, and indexing unused access paths increases database size. The API
+orders publications by `(year DESC, dblp_key ASC)` and credits by source position;
+this ordering is not a dependency of the storyline algorithm.
 
 No `ON DELETE CASCADE` is needed for an immutable artifact. Resolve/prune staging
 records before populating final tables, rather than relying on runtime deletion.

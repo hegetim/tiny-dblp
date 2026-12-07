@@ -20,7 +20,7 @@ use crate::{
 const PID: &str = "Ihttps://dblp.org/pid/";
 const KEY: &str = "Ihttps://dblp.org/rec/";
 // Fixed workstation-sized import caches; independent of service memory budgets.
-const PERSON_CACHE_LIMIT: usize = 262_144;
+const PERSON_CACHE_LIMIT: usize = 1_048_576;
 
 struct Person {
     pid: String,

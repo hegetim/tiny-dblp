@@ -6,10 +6,13 @@
 
 Status: architecture agreed; the serving schema in `docs/schema.md` is accepted.
 The shared model/schema, database lifecycle, and RDF importer are implemented.
-Sorted/shuffled development imports match. A full-snapshot build completed in
-about 3 h 47 min with a 4.08 GiB serving database; peak memory/staging space were
-not recorded. HTTP serving remains a follow-up milestone. See `docs/import.md` for
-implemented behavior; other provisional details below are not guarantees.
+Sorted/shuffled development imports match. The original full import took about
+3 h 47 min; the cache-tuned schema-2 rebuild took about 1 h 17 min with 4.87 GiB
+peak RSS and a 4.08 GiB database. Peak staging space is still unknown. The HTTP
+service is implemented and tested against dev-v2; frontend
+adaptation and full-data serving benchmarks remain. See `docs/import.md` and
+`docs/service.md` for implemented behavior; other provisional details below are
+not guarantees.
 Target: a new, separate repository, not a Rust workspace inside Publines.
 
 ## 1. Purpose and scope
@@ -113,7 +116,7 @@ Important modeling details:
 These are proposals, not yet implementation commitments.
 
 1. Accept a local `.nt.gz` file, decompress as a stream, and parse N-Triples. Downloading is handled separately.
-2. Record source filename/snapshot identity and importer schema version. Optionally verify the published checksum; a separate cryptographic fingerprint can identify the exact local input.
+2. Record source filename/snapshot identity and importer/schema version. Require an expected source MD5 and verify it against the actual compressed input before publication.
 3. Extract only relevant predicates into disk-backed staging tables. Keep parser buffers and write batches bounded. Temporary staging may include normalized source identifiers needed for joins but must not retain the whole RDF graph.
 4. Resolve supported publication types, author signatures/PIDs, aliases, venues, affiliations, and metadata into final tables. Do not assume all relevant resources occur before publications.
 5. Restrict finalized data to valid, supported publications and their authors. Do not retain/search people without a valid supported publication.
@@ -126,7 +129,9 @@ Start with bounded-memory staging in SQLite. Introduce parallel parsing, externa
 
 ## 6. Proposed logical SQLite model
 
-Exact SQL, integer surrogate keys, and indexes remain to be designed.
+The implemented SQL, internal surrogate keys, and indexes are documented in
+`docs/schema.md`; the outline below is historical design context. Version 0.2.0
+implements the API-driven metadata additions in schema version 2.
 
 - `metadata`: database format version, source snapshot, build time, import completion.
 - `people`: internal ID, unique DBLP PID, preferred name, ambiguity flag.
@@ -153,76 +158,42 @@ Deliver token/prefix/alias matching first, then add typo tolerance in a subseque
 2. Enforce configurable minimum length, maximum input length, result count, and bounded candidate work.
 3. Retrieve token/prefix candidates through FTS5. Matching should allow gaps and token reordering rather than requiring a full-name prefix.
 4. Add a bounded typo-tolerant candidate path if required. Standard FTS5 does not automatically provide edit-distance search. Its trigram tokenizer is not by itself a complete approximate-name matcher.
-5. Rank candidates in Rust using exact matches, token matches/prefixes, and spelling distance. Keep exact matches above weaker approximate ones.
-6. Score aliases, then deduplicate results by PID, preserving the best matching alias for explanation if exposed by the API.
+5. For v1, use FTS5 BM25 relevance without custom exact-match or spelling-distance tiers. Prefer preferred-name matches for equal scores, then lexical PID order.
+6. Deduplicate results by PID, preserving the best matching alias as optional `matchedName` only when different from the preferred name. See `docs/api.md` for the agreed token/prefix behavior, limits, and best-effort partial-search policy.
 7. Return distinct homonymous identities with affiliations and ambiguity flags.
 
 Self-contained deployment is required. Prefer bundled FTS5 and Rust logic; a statically compiled extension remains possible if justified. Avoid dynamically loaded native extensions.
 
 Performance aspiration: under 1 second, preferably under 100 ms, at 10 concurrent search requests. Correctness and initial functionality take precedence. Benchmark full-scale data rather than extrapolating only from tiny fixtures.
 
-## 8. Proposed JSON API
+## 8. Agreed JSON API v1
 
-Paths and field names are provisional.
+The provisional sketch is superseded by the [consolidated contract](docs/api.md),
+[decision register](docs/api-decisions.md), and [JSON fixtures](docs/api-fixtures/README.md).
+The Rust service is implemented; the frontend adapter remains follow-up work.
+See [running the service](docs/service.md).
 
-### `GET /api/authors?q=...`
-
-```json
-{
-  "authors": [
-    {
-      "id": "123/456",
-      "name": "Example Author",
-      "matchedName": "E. Author",
-      "affiliations": [{ "name": "Example University", "status": "primary" }],
-      "ambiguous": false
-    }
-  ]
-}
-```
-
-- DBLP PID is the stable external identity.
-- A query below minimum length can return an empty list without invoking search (exact behavior TBD).
-- Result limit is server-configurable. A client-supplied limit is not required.
-
-### `GET /api/authors/{pid}/publications`
-
-PID contains `/`; route design must explicitly accommodate that rather than assume a single path segment. A query-parameter endpoint is an alternative.
-
-```json
-{
-  "author": {
-    "id": "123/456",
-    "name": "Example Author",
-    "affiliations": [],
-    "ambiguous": false
-  },
-  "publications": [
-    {
-      "key": "conf/example/Example24",
-      "type": "inproceedings",
-      "title": "Example paper.",
-      "year": 2024,
-      "informal": false,
-      "authors": [
-        { "id": "123/456", "name": "Example Author" }
-      ],
-      "dblpUrl": "https://dblp.org/rec/conf/example/Example24",
-      "metadata": {
-        "booktitle": "Example Conference"
-      }
-    }
-  ]
-}
-```
-
-Bibliographic metadata layout, nullability, URL representation, and response ordering need agreement before implementation. This example is not a complete schema.
-
-- Unknown PID: proposed HTTP 404 with a small structured JSON error.
-- Known person with no supported publications, if retained: HTTP 200 with an empty list.
-- Overload: HTTP 429; preferably include `Retry-After` where meaningful.
-- Other errors use stable machine-readable codes and human-readable messages.
-- Ambiguity is additive metadata, never a different response shape.
+- `GET /api/v1/info`: dataset provenance, cached counts, and search settings.
+- `GET /api/v1/authors?q=...`: preferred names/aliases, one hit per PID.
+- `GET /api/v1/publications?author=...`: complete bibliography, requested-author
+  profile, and `authorsById` dictionary. Query parameters preserve slash-containing
+  PIDs without wildcard routes.
+- `GET /readyz`: unversioned cached readiness status.
+- Use `id`, `name`, and creator `kind`; no redundant ambiguity boolean. Publication
+  metadata is flat and optional fields are omitted. Only unresolved credits use
+  `id: null`.
+- Preserve source credit order/repeated PIDs, and use dictionary references for
+  resolved authors. The frontend deduplicates storyline membership, not source
+  bibliography credits.
+- Search uses existing FTS5 normalization/ranking, 64-code-point/8-token input caps,
+  explicit `truncated`/`partial` flags, and structured errors for too-short queries.
+  There is no `hasMore` or exact match total.
+- Complete bibliographies are bounded, non-streamed responses or explicit errors,
+  never successful silently partial lists. Unknown PIDs are explicit errors.
+- HTTP 429 includes `Retry-After: 1`; error bodies use the small agreed code set.
+- The information endpoint requires source MD5, importer version, and retained
+  counts cached in `database_metadata`. New imports must verify the compressed
+  input against the required expected MD5. Implemented in 0.2.0/schema version 2.
 
 ## 9. Serving, configuration, and overload
 
@@ -236,7 +207,7 @@ Proposals:
 - Reverse proxy handles TLS/CORS and can add rate limits. Application concurrency protection is still necessary.
 - Conservative request-size limits and query time budgets.
 - Validate database compatibility/completion at startup; fail clearly on unsupported schema versions.
-- Include a health/readiness endpoint in addition to the two functional endpoints. Exact path and semantics remain to be specified.
+- Use the agreed unversioned `/readyz` endpoint and cached-readiness semantics in `docs/api.md`.
 - Minimal structured logs; do not log search text by default without a reason.
 
 ## 10. Frontend integration
@@ -280,9 +251,16 @@ The existing frontend distinguishes real authors by PID, not name:
 
 Name unification is therefore not necessary for correct coauthor identity. However, the current storyline map keeps the first encountered spelling for each PID, so source-specific names can produce inconsistent labels across selections. Agreed policy: use preferred names consistently for resolved authors. Preserve source names for unresolved credits. Never unify people by matching names.
 
-## 14. Remaining decisions
+## 14. API implementation follow-ups
 
-1. Define meaningful title/year validation narrowly: proposed nonblank trimmed title and a parseable positive integer year, without requiring venue, DOI, pages, or other optional fields.
-2. Initial search semantics beyond the accepted partial-token example: initials and transliteration support; token reordering is proposed.
-3. Endpoint paths, JSON fields/nullability, response ordering, and health/readiness semantics. Resolve slash-containing PIDs explicitly.
-4. Return affiliations for search/protagonist only, or also for every coauthor? Recommend search/protagonist only to limit response size.
+The main wire decisions are settled in `docs/api.md`; any remaining small audit
+question is explicit there and in `docs/api-decisions.md`.
+
+1. Metadata count caching and mandatory compressed-source MD5 verification are
+   implemented in 0.2.0/schema 2.
+2. Leave old artifacts unchanged. Build a new dev database, then rebuild the full
+   database later for cache-performance benchmarking, as requested by the user.
+3. Service wire types/queries and fixture/HTTP tests are implemented. Next is
+   the frontend adapter with build-time cross-origin API-base configuration.
+4. Benchmark serving memory, search, large bibliographies, and resource limits.
+   Proxy configuration supplies TLS, CORS, and compression.

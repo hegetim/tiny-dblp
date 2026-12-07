@@ -97,12 +97,13 @@ sql_enum! {
     }
 }
 
-/// Supplied by the builder. Dates are UTC RFC 3339; MD5 is provenance only.
+/// Supplied by the builder. Dates are UTC RFC 3339. The source MD5 is required;
+/// setup verifies it against the compressed input before finalization/publication.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BuildMetadata {
     pub source_snapshot: String,
     pub source_filename: String,
-    pub source_md5: Option<String>,
+    pub source_md5: String,
     pub built_at: String,
     pub importer_version: String,
 }
@@ -110,6 +111,9 @@ pub struct BuildMetadata {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DatabaseMetadata {
     pub build: BuildMetadata,
+    /// Retained row counts, absent until finalization; always present when ready.
+    pub publication_count: Option<i64>,
+    pub author_count: Option<i64>,
     pub complete: bool,
 }
 

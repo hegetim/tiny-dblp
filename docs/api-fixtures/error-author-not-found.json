@@ -1,0 +1,6 @@
+{
+  "error": {
+    "code": "author_not_found",
+    "message": "Author not found in this dataset."
+  }
+}

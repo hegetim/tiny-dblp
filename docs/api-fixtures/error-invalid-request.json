@@ -1,0 +1,9 @@
+{
+  "error": {
+    "code": "invalid_request",
+    "message": "Unknown query parameter: limti",
+    "details": {
+      "parameter": "limti"
+    }
+  }
+}

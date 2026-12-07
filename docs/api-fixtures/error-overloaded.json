@@ -1,0 +1,6 @@
+{
+  "error": {
+    "code": "overloaded",
+    "message": "Too many concurrent requests."
+  }
+}
