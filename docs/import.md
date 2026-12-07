@@ -49,7 +49,8 @@ the retained tables, including group/ambiguous identities but excluding unresolv
 credits as identities. They are NULL until finalization and committed atomically
 with the completion marker. Version-1 artifacts are neither migrated nor
 modified; new read helpers reject their schema version. Choose a new output path
-for rebuilding. The existing full database remains untouched.
+for rebuilding. Existing artifacts are left untouched; the separate full
+schema-2 rebuild is documented below.
 
 Progress goes to stderr, with total elapsed seconds on every message. Reading
 and normalization updates include counts and phase-average processing rates.
@@ -131,10 +132,11 @@ termination can leave `tiny-dblp-stage-*` or `.tiny-dblp-build-*` files. Remove 
 files only after confirming that no active importer owns them. Imports restart
 from scratch rather than resuming these files.
 
-A complete snapshot has been imported successfully; see the baseline below.
-Peak memory and staging disk usage were not recorded. Staging stores only a
-projection, but textual resource keys and its B-tree can still require many GB. Allow room for staging, temporary work, the new database, and any old
-installed database. Do not extrapolate full-snapshot time/space from the tiny
+Full-snapshot baseline and schema-2 imports completed successfully; see the
+results below. The second run recorded peak RSS, but neither recorded peak
+staging occupancy. Staging stores only a projection, yet textual resource keys
+and its B-tree can still require many GB. Allow room for staging, temporary work,
+the new database, and any old installed database. Do not extrapolate full-snapshot time/space from the tiny
 fixture or assume the workstation's initial 150 GB allowance is sufficient.
 
 ## Normalization rules
@@ -179,8 +181,8 @@ See [the accepted schema](schema.md) for the full storage contract.
   document URL. Accept HTTP(S) URLs without embedded credentials. DOI resolver
   URLs are normalized to `https://doi.org/`; raw DOI strings are also accepted in
   the DOI field. Invalid links are diagnosed and ignored, not grounds for dropping
-  a valid paper. If no link remains, store NULL for the eventual DBLP-backlink
-  fallback in the API/adapter.
+  a valid paper. If no link remains, store NULL and let the API construct the
+  DBLP record-link fallback.
 - Preserve text volume/issue, pagination, and article-number fields. Resolve core
   conflicts conservatively: multiple types or inconsistent year values exclude
   the record; alternate scalar titles/metadata use lexical order with warnings.
@@ -276,7 +278,9 @@ The finalizer also found 521 repeated `(publication, PID)` credit groups. Credit
 were preserved as designed. Storyline construction and coauthor-frequency counts
 must deduplicate PIDs per publication; otherwise repeated source credits can
 inflate counts or create duplicate members in a meeting. This should be handled
-in service/frontend integration, not by guessing new author identities.
+by frontend storyline construction and coauthor counting, not by guessing new
+author identities. The current Publines adapter preserves display credits and
+its storyline helpers deduplicate non-null PIDs per publication.
 
 ## Full-snapshot v2 benchmark
 
@@ -337,5 +341,6 @@ Expected diagnostic differences:
   zero; rejected links and all publication-exclusion counts are unchanged.
 
 This establishes importer performance on this workstation, not the service's
-approximately 1 GiB memory target. The next serving benchmark can use the new
-full schema-2 artifact without changing either database.
+approximately 1 GiB memory target. The service and Publines adapter have since
+passed full-v2 smoke checks; see [service observations](service.md#full-schema-2-smoke-checks).
+Cold-cache, large-bibliography, and sustained-load serving benchmarks remain.

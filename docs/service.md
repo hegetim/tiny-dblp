@@ -4,8 +4,9 @@
 # Running the JSON service
 
 `tiny-dblp-service` implements the [API v1 contract](api.md) using Axum and bundled
-SQLite/FTS5. The frontend adapter is separate follow-up work. No XML, RDF parser,
-TLS stack, external SQLite server, or runtime download is required for serving.
+SQLite/FTS5. Publines uses a separate JSON adapter with a build-time API base.
+No XML, RDF parser, TLS stack, external SQLite server, or runtime download is
+required for serving.
 
 ## Local development
 
@@ -31,6 +32,40 @@ curl -sG --data-urlencode 'author=34/1878' http://127.0.0.1:8080/api/v1/publicat
 
 `--help` lists settings; `--version` reports the package version. Other command
 arguments are rejected. There is no configuration file.
+
+## GNU/Linux release compatibility
+
+A normal native release links against the build host's C runtime. Bundled
+SQLite/FTS5 removes the runtime SQLite dependency, not the glibc dependency.
+Inspect `readelf --version-info <executable>` and verify `--version` on the target
+before deploying. The inspected development-container native binary references
+symbols through GLIBC_2.34.
+
+A separate x86-64 GNU/Linux build targeting **glibc 2.17** was validated using
+Rust 1.89.0, cargo-zigbuild 0.24.1, and [Zig 0.14.1](https://ziglang.org/download/0.14.1/).
+Install Zig on PATH (or set `CARGO_ZIGBUILD_ZIG_PATH` to its executable), then:
+
+```sh
+rustup toolchain install 1.89.0 --profile minimal
+cargo install --locked --version 0.24.1 cargo-zigbuild
+CARGO_TARGET_DIR=target/gnu-glibc217 cargo +1.89.0 zigbuild --locked --release \
+  --target x86_64-unknown-linux-gnu.2.17 -p tiny-dblp-service --jobs 2
+```
+
+The executable is written to
+`target/gnu-glibc217/x86_64-unknown-linux-gnu/release/tiny-dblp-service`, leaving
+the native development executable and default toolchain unchanged. Build tools
+run on the workstation; they are not needed on the serving host. Avoid
+`target-cpu=native` and host library/include overrides: the generic CPU baseline
+and old-ABI target must also apply to bundled SQLite.
+
+The compatibility build requires no symbols newer than GLIBC_2.17. Its only
+dynamic dependencies are glibc-family system libraries and their loader. It
+passed all 29 standard service/shared tests and full-v2 HTTP search/bibliography
+and shutdown checks using the CentOS 7 glibc-2.17 loader/libraries. This exercised
+the modern build host's kernel, not an entire old operating system; actual-target
+startup/readiness checks are still required. Do not copy test libc libraries to
+the serving host.
 
 ## Environment
 
@@ -141,8 +176,12 @@ https://hegetim.uber.space/tiny-dblp/api/v1/authors
                     -> http://127.0.0.1:8080/api/v1/authors
 ```
 
-Strip only the deployment prefix `/tiny-dblp`, retaining `/api/v1/...`. Map an
-unversioned public readiness path separately if one is exposed. The frontend's
+Strip only the deployment prefix `/tiny-dblp`, retaining `/api/v1/...`. The same
+prefix mapping can expose `/tiny-dblp/readyz` as the service's `/readyz`; no
+additional readiness mapping is needed in that case. Use an upstream address
+reachable from the proxy: loopback works only when the proxy shares its network
+namespace. A managed proxy on another interface may require binding the service
+to `0.0.0.0` or `::` instead. The frontend's
 build-time API base should be
 `https://hegetim.uber.space/tiny-dblp/api/v1/`.
 
@@ -150,14 +189,15 @@ Configure HTTPS, JSON compression, and CORS in the proxy, not Rust. In particula
 
 - Allow origin `https://publines.github.io`.
 - Expose `Retry-After` for cross-origin browser code.
-- Handle any required preflight OPTIONS requests at the proxy.
+- The current frontend's ordinary GETs need no preflight. If custom headers or
+  methods are added later, handle actual OPTIONS requests at the proxy.
 - Preserve `Cache-Control: no-store`; no ETags/conditional requests initially.
 - Set connection, header/body, idle, and write timeouts/rate limits in the proxy.
   The Rust worker semaphore is not a substitute for public transport protection.
 
 Standard GET/HEAD are supported; unsupported methods and unknown service routes
 use the agreed JSON errors. Low-level HTTP/proxy failures can have other bodies;
-the future frontend must not assume every failed fetch contains application JSON.
+the frontend must not assume every failed fetch contains application JSON.
 
 ## Tests and first smoke check
 
@@ -182,3 +222,21 @@ no unexpected failures. Observed peak RSS was about 7.2 MiB. The process exited
 cleanly on SIGTERM, and the database file was unchanged. These observations are
 **not a full-snapshot performance or memory benchmark**. No server is left running
 by that smoke test.
+
+## Full schema-2 smoke checks
+
+The completed full-v2 artifact contains 8,738,175 publications and 4,244,698
+creator identities. API and Playwright checks verify complete Tim Hegemann (13)
+and Thomas C. van Dijk (54) bibliographies with frontend filters disabled,
+search, coauthor navigation, legacy-provider selection, and old shared links.
+Mocked API responses also exercise alias/affiliation/kind hints, partial/truncated
+search, manual Retry-After handling, invalid/404/empty bibliographies, and stale
+search/bibliography response protection. No frontend unit-test framework was
+introduced; these are browser smoke checks, not a maintained load-test suite.
+
+One interactive full-v2 service session lasting about 35 minutes exited cleanly
+with peak RSS 36.7 MiB, settled RSS 24.5 MiB, and 2.36 seconds total CPU time.
+No database errors or panics were logged. No access logging was enabled, so
+request counts/latency/429 rates cannot be inferred. OS filesystem caches were
+warm; these results neither establish cold-disk performance nor bound memory for
+very large or concurrent bibliographies. Those and sustained-load tests remain.

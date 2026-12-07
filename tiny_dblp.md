@@ -9,11 +9,12 @@ The shared model/schema, database lifecycle, and RDF importer are implemented.
 Sorted/shuffled development imports match. The original full import took about
 3 h 47 min; the cache-tuned schema-2 rebuild took about 1 h 17 min with 4.87 GiB
 peak RSS and a 4.08 GiB database. Peak staging space is still unknown. The HTTP
-service is implemented and tested against dev-v2; frontend
-adaptation and full-data serving benchmarks remain. See `docs/import.md` and
+service and Publines snapshot adapter are implemented and tested against dev-v2
+and full-v2, including Playwright browser checks. Cold-cache, very large
+bibliography, and sustained-load serving benchmarks remain. See `docs/import.md` and
 `docs/service.md` for implemented behavior; other provisional details below are
 not guarantees.
-Target: a new, separate repository, not a Rust workspace inside Publines.
+Repository layout: a standalone Cargo workspace, separate from Publines.
 
 ## 1. Purpose and scope
 
@@ -23,8 +24,8 @@ Restore Publines author search and bibliography retrieval without depending on l
 - Preserve DBLP PIDs and publication keys, including backlinks to DBLP.
 - Preserve existing Publines shared URLs where practical; restoring functionality takes precedence over strict compatibility.
 - No SPARQL service at runtime. Prefer direct streaming RDF import over provisioning Jena.
-- Two Rust executables: database builder and HTTP server (names TBD).
-- Native, self-contained amd64 GNU/Linux binaries; Axum and rusqlite with bundled SQLite/FTS5 are acceptable.
+- Two Rust executables: `tiny-dblp-setup` (builder) and `tiny-dblp-service` (server).
+- Native amd64 GNU/Linux binaries using Axum and rusqlite with bundled SQLite/FTS5. The host C runtime still needs to be compatible; a glibc-2.17 service build has been validated.
 - SQLite database is the only required serving data artifact; configuration may be supplied separately.
 
 ## 2. Agreed first-release scope
@@ -46,7 +47,7 @@ Restore Publines author search and bibliography retrieval without depending on l
 - Retain publications with partially unresolved authors, including consortia/group names. Preserve their author-list positions and source names for bibliography display; exclude unresolved entries from storyline membership and coauthor counting. Never fabricate a DBLP PID.
 - Use preferred names consistently for resolved people in search and bibliography responses; retain all aliases for searching. Unresolved entries retain their source names.
 - Agreed representation: nullable person reference/PID on each author-list entry, rather than a shared synthetic person identity. JSON uses `id: null` for unresolved credits.
-- Preserve ambiguous-creator status and return these identities with an additive warning flag. Clients ignoring the flag must still process ordinary fields successfully.
+- Preserve creator classification as the closed `kind` enum, including `ambiguous`. The frontend warns about ambiguous identities; do not add a redundant ambiguity boolean.
 
 ### Serving
 
@@ -80,7 +81,7 @@ Importer workstation:
 
 Serving target: 2 CPUs and approximately 1 GB RAM, as a soft resource budget on shared hardware, not a strict container cap. Avoid excessive sustained use or large transient spikes. Bound connection pools, SQLite caches, search candidates, and concurrent requests; report both process memory and available container/cache measurements during benchmarks.
 
-The full import has completed once (see `docs/import.md`), but peak staging disk and memory were not recorded. Do not promise that 150 GB is sufficient: staging tables, indexes, SQLite temporary files, and simultaneous old/new databases must be included in measurements. Stream decompression to avoid storing an uncompressed full dump.
+Two full imports have completed (see `docs/import.md`). The schema-2 run recorded 4.87 GiB peak RSS; peak staging occupancy remains unknown. Do not promise that 150 GB is sufficient: staging tables, indexes, SQLite temporary files, and simultaneous old/new databases must be included in measurements. Stream decompression to avoid storing an uncompressed full dump.
 
 Manual deployment may stop the server, replace the database, and restart it. Read-only serving simplifies concurrency and prevents accidental database modifications.
 
@@ -111,9 +112,10 @@ Important modeling details:
 - RDF source order is not a contractual guarantee; neither forward references nor blank-node statements may be assumed to arrive together.
 - Use a conforming RDF parser. Line splitting/regular expressions are not sufficient for literal escaping, datatypes, and RDF syntax.
 
-## 5. Proposed import pipeline
+## 5. Import pipeline
 
-These are proposals, not yet implementation commitments.
+This original pipeline outline is now implemented; see `docs/import.md` for the
+actual phase ordering, policies, cache budgets, and validation.
 
 1. Accept a local `.nt.gz` file, decompress as a stream, and parse N-Triples. Downloading is handled separately.
 2. Record source filename/snapshot identity and importer/schema version. Require an expected source MD5 and verify it against the actual compressed input before publication.
@@ -127,19 +129,19 @@ These are proposals, not yet implementation commitments.
 
 Start with bounded-memory staging in SQLite. Introduce parallel parsing, external sorting, or other preprocessing only when benchmarks justify the complexity.
 
-## 6. Proposed logical SQLite model
+## 6. Logical SQLite model
 
 The implemented SQL, internal surrogate keys, and indexes are documented in
-`docs/schema.md`; the outline below is historical design context. Version 0.2.0
-implements the API-driven metadata additions in schema version 2.
+`docs/schema.md`. Version 0.2.0 implements the API-driven metadata additions in
+schema version 2; schema/application versions also have SQLite PRAGMA markers.
 
-- `metadata`: database format version, source snapshot, build time, import completion.
-- `people`: internal ID, unique DBLP PID, preferred name, ambiguity flag.
-- `person_names`: person ID, original alias, normalized search form.
-- `affiliations`: person ID and normalized display information; optionally shared institution records if useful for deduplication.
+- `database_metadata`: source snapshot/file/MD5, build time, importer version, cached retained counts, and import completion.
+- `people`: internal ID, unique DBLP PID, preferred name, and creator kind.
+- `person_names`: person ID, original name/alias, and preferred-name marker; token normalization belongs to FTS5, not a second stored normalized name.
+- `person_affiliations`: person ID, display name, and primary/former status.
 - `publications`: internal ID, unique DBLP key, type, title, year, informal flag, bibliographic metadata.
 - `publication_authors`: publication ID, nullable person ID, ordinal, unresolved/source author name as needed. Resolved entries use the person's preferred name in responses. Unresolved entries remain distinct ordered credits, not one shared person.
-- Search structures: FTS5 plus any additional candidate index shown necessary by benchmarks.
+- `person_name_fts`: external-content FTS5 index over `person_names`; further indexes require measurements.
 
 Core indexes:
 
@@ -150,27 +152,33 @@ Core indexes:
 
 Avoid one query per publication/author during request handling; retrieve bibliographies and their authors in bulk.
 
-## 7. Proposed author search strategy
+## 7. Author search strategy
 
-Deliver token/prefix/alias matching first, then add typo tolerance in a subsequent milestone. Initials and transliteration behavior are not yet specified.
+V1 implements bounded token/prefix/alias matching. Typo tolerance, custom
+transliteration, and concatenated-initial expansion are deferred, not promised
+milestones. The matching rules are settled in `docs/api.md`.
 
 1. Normalize input for matching while preserving original display strings.
 2. Enforce configurable minimum length, maximum input length, result count, and bounded candidate work.
 3. Retrieve token/prefix candidates through FTS5. Matching should allow gaps and token reordering rather than requiring a full-name prefix.
-4. Add a bounded typo-tolerant candidate path if required. Standard FTS5 does not automatically provide edit-distance search. Its trigram tokenizer is not by itself a complete approximate-name matcher.
+4. Do not add a typo-tolerant candidate path in v1. Standard FTS5 does not automatically provide edit-distance search; its trigram tokenizer is not by itself a complete approximate-name matcher.
 5. For v1, use FTS5 BM25 relevance without custom exact-match or spelling-distance tiers. Prefer preferred-name matches for equal scores, then lexical PID order.
 6. Deduplicate results by PID, preserving the best matching alias as optional `matchedName` only when different from the preferred name. See `docs/api.md` for the agreed token/prefix behavior, limits, and best-effort partial-search policy.
-7. Return distinct homonymous identities with affiliations and ambiguity flags.
+7. Return distinct homonymous identities with affiliations and creator `kind`.
 
 Self-contained deployment is required. Prefer bundled FTS5 and Rust logic; a statically compiled extension remains possible if justified. Avoid dynamically loaded native extensions.
 
-Performance aspiration: under 1 second, preferably under 100 ms, at 10 concurrent search requests. Correctness and initial functionality take precedence. Benchmark full-scale data rather than extrapolating only from tiny fixtures.
+The original performance aspiration was under 1 second, preferably under 100 ms,
+at 10 concurrent search requests. This is not an SLA or a promise that all
+concurrent requests succeed: the default two-slot admission limit deliberately
+returns 429 under excess load. Benchmark full-scale data rather than extrapolating
+from tiny fixtures.
 
 ## 8. Agreed JSON API v1
 
 The provisional sketch is superseded by the [consolidated contract](docs/api.md),
 [decision register](docs/api-decisions.md), and [JSON fixtures](docs/api-fixtures/README.md).
-The Rust service is implemented; the frontend adapter remains follow-up work.
+The Rust service and frontend snapshot adapter are implemented.
 See [running the service](docs/service.md).
 
 - `GET /api/v1/info`: dataset provenance, cached counts, and search settings.
@@ -197,7 +205,7 @@ See [running the service](docs/service.md).
 
 ## 9. Serving, configuration, and overload
 
-Proposals:
+Implemented behavior (see `docs/service.md` for exact defaults):
 
 - Axum HTTP server; blocking SQLite work runs outside async executor workers.
 - Small, bounded read-only connection pool and bounded concurrent expensive requests.
@@ -208,16 +216,17 @@ Proposals:
 - Conservative request-size limits and query time budgets.
 - Validate database compatibility/completion at startup; fail clearly on unsupported schema versions.
 - Use the agreed unversioned `/readyz` endpoint and cached-readiness semantics in `docs/api.md`.
-- Minimal structured logs; do not log search text by default without a reason.
+- Minimal stderr logs, including shutdown requests/completion; search text is not logged.
 
 ## 10. Frontend integration
 
-- Replace the live DBLP adapter with a JSON adapter.
+- Use the snapshot JSON adapter by default; retain the independent live DBLP JSON/XML adapter as an explicitly selectable legacy provider, without automatic fallback.
 - Keep application author IDs equal to DBLP PIDs.
 - Map returned publications into the existing frontend model.
-- Adapt author-list handling to support unresolved credits: show their original names in the bibliography without author-navigation links, and exclude them from storyline construction and coauthor counting. Existing `Author.id: string` cannot directly represent a nullable PID; introduce a distinct credit representation or an explicit adapter/filter. Never allow a shared placeholder ID to become a storyline character.
+- `Author.id` remains a string for selectable identities; `AuthorCredit` additionally supports `id: null` for display-only credits. Preserve source order/duplicates in the bibliography, but deduplicate non-null PIDs per publication for storyline membership and coauthor counts. Never create placeholder identities.
+- Publication keys stay in the API/storage, but are not required by the frontend model. Bibliography entries/credits use list indices within the current build.
 - Retain frontend filtering and storyline algorithms initially.
-- Display affiliation hints in search and ambiguity warnings when implemented. Responses remain usable before warning UI support lands.
+- Display affiliation/alias/creator-kind hints, ambiguity warnings, and partial/truncated-search notices. Read advertised search settings before enabling search; use manual retry/backoff and guard against stale responses.
 - Preserve DBLP backlinks.
 - Exercise existing URL serialization/deserialization against representative old shared links.
 
@@ -232,24 +241,35 @@ Not part of initial endpoints, but record intended direction:
 
 ## 12. Validation and implementation milestones
 
-1. Resolve open scope/API/search questions and select RDF parser and input format.
-2. Build small fixtures covering aliases, homonyms, ambiguous creators, author order, unsupported types, missing fields, linked venues/affiliations, RDF escaping, and shuffled triple ordering.
-3. Prototype streaming extraction and staging; measure resource usage on a bounded representative dataset.
-4. Implement complete import and final schema; benchmark a full snapshot on the workstation.
-5. Implement bibliography lookup and JSON-to-frontend adaptation; restore end-to-end rendering first.
-6. Implement prefix/alias search and affiliation hints, then typo tolerance as agreed.
-7. Add bounded concurrency/429 behavior, configuration, packaging, operational documentation, and end-to-end regression tests.
+Completed:
+
+1. Scope/API/search decisions, N-Triples parser selection, and accepted schema.
+2. Synthetic fixtures plus sorted/shuffled real development graphs.
+3. Streaming extraction, disk-backed staging, and normalization.
+4. Full-snapshot imports, including the schema-2 cache benchmark.
+5. Complete bibliography lookup, JSON-to-frontend adaptation, and rendering.
+6. Prefix/alias search, affiliation hints, and explicit partial-search policies.
+7. Bounded concurrency/429 behavior, environment configuration, GNU/glibc-2.17
+   packaging, operational documentation, and Playwright smoke checks.
+
+Still to validate: cold-cache behavior, very large/concurrent bibliographies,
+sustained load, and the actual production runtime/proxy. No additional frontend
+unit-test framework is planned; typo tolerance is deferred.
 
 ## 13. Frontend identity audit
 
 The existing frontend distinguishes real authors by PID, not name:
 
-- `src/model/Storyline.ts`: `countCoauthors` keys its map by `contributor.id`; storyline membership uses IDs; protagonist removal uses PID.
+- `src/model/Storyline.ts`: helpers first deduplicate resolved credits per publication; `countCoauthors` keys its map by PID, meeting membership uses IDs, and protagonist removal uses PID.
 - `src/components/StorylineComponent.tsx`: names are labels resolved from the PID-keyed author map.
 - `src/model/Metadata.ts`: shared URLs serialize both ID and name, but identity in storyline construction remains the ID.
 - `src/components/Bibliography.tsx`: names are display text; selecting an author passes their ID along with the name.
 
-Name unification is therefore not necessary for correct coauthor identity. However, the current storyline map keeps the first encountered spelling for each PID, so source-specific names can produce inconsistent labels across selections. Agreed policy: use preferred names consistently for resolved authors. Preserve source names for unresolved credits. Never unify people by matching names.
+Name unification is therefore not necessary for correct coauthor identity. The
+storyline map keeps the first encountered spelling per PID, but the snapshot
+adapter resolves every identified credit from the preferred-name dictionary, so
+those labels are consistent. The legacy adapter retains source spellings.
+Preserve source names for unresolved credits; never unify identities by name.
 
 ## 14. API implementation follow-ups
 
@@ -258,9 +278,12 @@ question is explicit there and in `docs/api-decisions.md`.
 
 1. Metadata count caching and mandatory compressed-source MD5 verification are
    implemented in 0.2.0/schema 2.
-2. Leave old artifacts unchanged. Build a new dev database, then rebuild the full
-   database later for cache-performance benchmarking, as requested by the user.
-3. Service wire types/queries and fixture/HTTP tests are implemented. Next is
-   the frontend adapter with build-time cross-origin API-base configuration.
-4. Benchmark serving memory, search, large bibliographies, and resource limits.
-   Proxy configuration supplies TLS, CORS, and compression.
+2. Old artifacts remain unchanged; separate development-v2 and full-v2 builds
+   completed. Larger builder defaults adopted after the full-v2 benchmark have
+   not been full-snapshot benchmarked.
+3. Service wire types/queries, fixture/HTTP tests, and the frontend snapshot
+   adapter are implemented. Browser smoke checks cover the full-v2 service,
+   errors/races, legacy lookup, and old shared links.
+4. Benchmark cold-cache serving, large/concurrent bibliographies, sustained
+   load, and resource limits. Verify the actual target runtime and proxy;
+   deployment supplies TLS, CORS, and compression.

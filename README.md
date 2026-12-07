@@ -5,10 +5,10 @@
 # Tiny DBLP
 
 A lightweight, Publines-specific backend built from official DBLP RDF snapshots.
-See [the design document](tiny_dblp.md) for requirements and planned architecture,
+See [the design document](tiny_dblp.md) for requirements and architecture,
 and [the accepted schema](docs/schema.md) for tables, constraints, and RDF mappings.
 The [API v1 contract](docs/api.md), [decision register](docs/api-decisions.md), and
-[JSON fixtures](docs/api-fixtures/README.md) define the planned Publines protocol.
+[JSON fixtures](docs/api-fixtures/README.md) define the implemented Publines protocol.
 
 ## Workspace
 
@@ -46,8 +46,11 @@ TINY_DBLP_DB=/workspace/data/dblp/output/development-v2.sqlite \
 The service defaults to `127.0.0.1:8080`. Try `/readyz`, `/api/v1/info`,
 `/api/v1/authors?q=thom+d`, or `/api/v1/publications?author=34/1878`.
 
-Release executables are written to `target/release/tiny-dblp-setup` and
-`target/release/tiny-dblp-service`.
+Native release executables are written to `target/release/tiny-dblp-setup` and
+`target/release/tiny-dblp-service`. These link against the build environment's
+C runtime; bundled SQLite does not imply a fully static executable. See
+[GNU/Linux release compatibility](docs/service.md#gnulinux-release-compatibility)
+for a tested glibc-2.17 build targeting older hosts.
 
 **Current status:** `shared` implements storage-domain types, the accepted
 SQLite schema, atomic initialization/finalization, FTS rebuilding, validation,
@@ -65,7 +68,11 @@ in metadata during finalization. Old artifacts are not migrated or modified;
 rebuild to a new path. `service` implements API v1 with bounded read-only queries,
 FTS5 prefix/alias search, complete dictionary-packed bibliographies, cached
 info/readiness, and explicit overload/errors. Contract fixtures and dev-v2 HTTP
-checks pass. The frontend adapter and full-data serving benchmarks remain work.
+checks pass. Publines now uses the snapshot adapter by default, retains a
+selectable legacy DBLP adapter, and preserves existing shared-link encoding.
+Playwright checks against full-v2 verify search, complete 13/54 bibliographies,
+coauthor navigation, error/retry handling, and stale-request protection. Cold-cache,
+very-large-bibliography, and sustained-load serving benchmarks remain.
 
 Database lifecycle helpers are in `tiny_dblp_shared::database`:
 
@@ -77,8 +84,8 @@ Database lifecycle helpers are in `tiny_dblp_shared::database`:
 
 Importers must still enforce RDF policies (withdrawn/type filtering, preferred
 names, signature consistency, affiliation selection, and external URL choice).
-Builders supply UTC RFC 3339 build timestamps and checkpoint/close any WAL files
-before publishing an artifact. Internal integer keys are never API identities.
+Builders supply UTC RFC 3339 build timestamps and close/sync the finalized
+DELETE-journal database before publishing it. Internal integer keys are never API identities.
 
 A [development dataset extractor](setup/examples/README.md) is available as a
 Cargo example. It selects a small feature-oriented graph from a local DBLP

@@ -9,8 +9,10 @@ production. Author identities,
 affiliations, publications, and example.org links are synthetic, not assertions
 about actual DBLP records. `info.json` uses the real first-import provenance and
 counts as a concrete desired metadata example; that original schema-1 full
-artifact is left unchanged and the user plans a new schema-2 full rebuild. Its totals do not describe the synthetic
-bibliography in this directory.
+artifact is left unchanged. A separate schema-2 full rebuild has since completed;
+see [import results](../import.md#full-snapshot-v2-benchmark). The fixture retains
+illustrative first-import provenance rather than describing the current serving
+artifact. Its totals do not describe the synthetic bibliography in this directory.
 
 | Fixture | HTTP | Purpose |
 | --- | --- | --- |
@@ -31,12 +33,14 @@ not extra machine-readable enums. Compare parsed JSON, not member ordering or
 whitespace.
 
 Rust tests in `service/src/tests.rs` consume these examples for wire-model
-roundtrips and HTTP responses from synthetic schema-2 databases. The future
-TypeScript adapter tests should consume the same examples. Assert referential
-integrity, profile/core consistency, ordering, omission rules, and frontend
-membership deduplication. Do not silently replace source credits with deduplicated
-bibliography data. Do not expect fuzzy matching or custom ranking tiers. Frontend
-types/tests remain implementation work; this is not schema-generation machinery.
+roundtrips and HTTP responses from synthetic schema-2 databases. The implemented
+TypeScript adapter has also been checked with these examples through Playwright,
+alongside real full-v2 browser checks. No frontend unit-test framework was added.
+Checks cover referential integrity, profile/core consistency, ordering, omission
+rules, and frontend membership deduplication. Do not silently replace source
+credits with deduplicated bibliography data. Do not expect fuzzy matching or
+custom ranking tiers. Types are maintained by hand; this is not schema-generation
+machinery.
 
 ## Shared input-boundary cases
 

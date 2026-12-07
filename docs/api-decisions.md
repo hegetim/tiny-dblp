@@ -9,10 +9,10 @@ questions have been answered; [api.md](api.md) consolidates the agreements and
 API sketch has been superseded. The ranking tie-break found during the audit
 is also settled below; implementation/benchmark details are separate work.
 
-Ask one question at a time. Record answers here, derive dependent decisions where
-possible, and skip questions made irrelevant by previous answers. Do not silently
-treat a recommendation as an agreement. Keep `api.md` and the fixtures in sync
-with any subsequent decisions.
+The decisions were collected one question at a time, deriving dependent choices
+and skipping questions made irrelevant by earlier answers. Reopen settled choices
+only for a reason, and do not silently treat recommendations as agreements. Keep
+`api.md` and the fixtures in sync with any subsequent decisions.
 
 ## Already agreed: do not reopen without a reason
 
@@ -28,7 +28,8 @@ with any subsequent decisions.
   status separately from the name. The client labels former hints appropriately.
 - Default search result limit 25 and minimum query length 3, configurable through
   service environment variables. Token behavior must allow `thomas d` to find
-  `Thomas C. van Dijk`. Prefix/alias matching first; typo tolerance later.
+  `Thomas C. van Dijk`. V1 uses prefix/alias matching; typo tolerance is deferred,
+  not an implemented or scheduled feature.
 - Return the complete supported bibliography, without pagination or silent
   truncation. Unknown/removed PIDs produce an explicit error, never a substitute
   identity. Valid finalized artifacts retain no people without publications.
@@ -41,7 +42,8 @@ with any subsequent decisions.
   Filtering and storyline algorithms stay in the frontend initially.
 - Optional metadata does not invalidate a publication. Storage preserves textual
   pagination, article numbers, volume, and issue rather than forcing integers.
-- Distinct school names are joined with ` and ` by future imports.
+- Distinct school names are joined with ` and ` by current imports; older
+  artifacts retain their historical single-school selection.
 - One selected external publication link, with a constructed DBLP fallback when
   no external link exists. No alternate external-link collection is needed.
 - TLS and CORS are handled by a reverse proxy. Bound resource use; overload uses
@@ -54,7 +56,8 @@ with any subsequent decisions.
 
 The main decisions are recorded below. The Rust service now implements them;
 see `service.md` for operational defaults/tests. Q41 is an initial policy that
-may be revisited after practical testing. The frontend adapter remains pending.
+may be revisited after practical testing. The frontend adapter and Playwright
+smoke checks are implemented; no frontend unit-test framework was added.
 
 ### Routes and common representation
 
@@ -355,9 +358,10 @@ transactional finalization, expose them through shared metadata helpers, require
 an expected MD5, and verify it against the compressed input stream. Counts are
 absent in incomplete builds and committed atomically with completion.
 
-The user subsequently chose not to update old databases: create a new development
-artifact, then rebuild the full source later to benchmark the larger caches.
-Do not implement an in-place backfill/migration or modify the existing artifacts.
+The user subsequently chose not to update old databases. Separate development-v2
+and full-v2 artifacts have now been built, with the cache benchmark recorded in
+`import.md`. Do not implement an in-place backfill/migration or modify existing
+artifacts.
 The old full artifact has a user-supplied, independently checked MD5, but its
 historical importer did not verify it; the new helpers reject that old schema.
 
@@ -716,7 +720,9 @@ JSON Schema/OpenAPI or type-generation infrastructure initially.
 All main questions are answered (Q41 is an initial policy open to practical
 revision). The consolidated contract is in `api.md`, with examples under
 `api-fixtures/`. Rust wire-model and HTTP fixture tests are implemented in
-`service/src/tests.rs`; frontend adapter tests remain pending.
+`service/src/tests.rs`; Playwright smoke checks of the implemented frontend
+adapter exercised these fixtures and the real full-v2 service. There is no
+additional frontend unit-test framework.
 
 ## Audit follow-ups
 
@@ -732,5 +738,7 @@ All identified wire-protocol questions are now settled.
 Metadata caching and checksum verification are implemented in 0.2.0/schema 2.
 Existing artifacts remain unchanged by user request. The service now implements
 the contract with initial bounded-resource defaults documented in `service.md`.
-Full-data benchmark/tuning and the frontend adapter remain engineering follow-ups,
-not additional agreed wire behavior.
+The frontend snapshot adapter is implemented, with legacy lookup retained as an
+explicit alternate provider. Cold-cache, very-large-bibliography, and sustained
+full-data benchmark/tuning remain engineering follow-ups, not additional agreed
+wire behavior.

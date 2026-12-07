@@ -4,9 +4,10 @@
 # Publines JSON API v1
 
 This consolidates the agreements in [the decision register](api-decisions.md).
-The [Rust service](service.md) implements this contract; the frontend adapter is
-still pending. All identified wire decisions, including the final alias tie-break,
-are settled. Implementation and benchmark follow-ups are listed below.
+The [Rust service](service.md) and Publines snapshot adapter implement this
+contract. All identified wire decisions, including the final alias tie-break,
+are settled. Full-v2 browser smoke checks pass; cold-cache, large-bibliography,
+and sustained-load benchmark follow-ups are listed below.
 
 ## Routes and deployment
 
@@ -153,9 +154,9 @@ Return the dataset metadata and actual active search settings. Example:
 {
   "dataset": {
     "snapshot": "2026-12-01",
-    "builtAt": "2026-12-03T17:10:30Z",
+    "builtAt": "2026-12-07T12:02:42.575917525Z",
     "sourceMD5": "30e77551019726c87fd30cca222c4aab",
-    "importerVersion": "0.1.0",
+    "importerVersion": "0.2.0",
     "publicationCount": 8738175,
     "authorCount": 4244698
   },
@@ -199,10 +200,12 @@ and result limit default to 3 and 25 and remain service-environment configurable
    separators, punctuation, and other characters. If below `minQueryLength`,
    return 400 `invalid_request` without running the author search.
 
-Frontend and backend share counting examples/tests. Validation counting is not
-custom search normalization. Set `truncated: true` when step 2 or 3 removes input;
-whitespace trimming alone does not set it. Omit the flag otherwise. The frontend
-must avoid requests below the minimum, accounting for effective retained input.
+Shared counting examples are recorded in [the fixture notes](api-fixtures/README.md).
+Validation counting is not custom search normalization. Set `truncated: true`
+when step 2 or 3 removes input; whitespace trimming alone does not set it. Omit
+the flag otherwise. The frontend prechecks Unicode letters/numbers after the
+code-point cap to suppress too-short requests; backend FTS tokenization and
+minimum-length validation after both caps remain authoritative.
 
 User input is literal text, never an unrestricted FTS query expression. FTS5
 handles case folding, Latin accents, and its own punctuation boundaries. No
@@ -240,7 +243,8 @@ An empty ordinary result is `{"authors": []}`. Both flags can occur together.
 Favor simple input/candidate bounds over complicated deadline accounting or
 interrupted-query recovery. A SQLite interruption fails its statement; partial
 policy is not a promise that useful rows can always be recovered. Mechanisms,
-limits, and deadlines are implementation/benchmark follow-ups. Unexpected
+limits, and deadlines are implementation details documented in [service.md](service.md);
+their tuning remains benchmark work. Unexpected
 failures are still errors, not an excuse to label arbitrary failures “partial”.
 
 Show a small explanatory frontend hint for successful partial or truncated
@@ -342,9 +346,8 @@ Initial agreed policy, revisitable after practical testing:
 ## Fixtures and implementation follow-ups
 
 [API fixtures](api-fixtures/README.md) are hand-authored synthetic examples used
-by Rust serialization and HTTP tests, and intended for the future frontend
-adapter tests. They are not captured production records. Types are maintained
-directly; no OpenAPI, JSON Schema, or type generation initially. Tests compare
+by Rust serialization/HTTP tests and Playwright checks of the frontend adapter.
+They are not captured production records. Types are maintained directly; no OpenAPI, JSON Schema, or type generation initially. Tests compare
 JSON structure, not object member order.
 
 Storage/importer prerequisites are implemented in version 0.2.0/schema version 2:
@@ -353,15 +356,19 @@ Storage/importer prerequisites are implemented in version 0.2.0/schema version 2
   atomically with the completion marker; shared metadata reads expose them.
 - New imports require an expected MD5 and verify it against the compressed stream
   during ingestion, before normalization/publication.
-- Existing version-1 artifacts are left untouched. The user chose a new dev build
-  and a later full rebuild to benchmark larger caches, not an in-place metadata
-  backfill or migration. New storage helpers reject old schema versions.
+- Existing version-1 artifacts are left untouched. Separate dev-v2 and full-v2
+  builds completed, rather than backfilling/migrating older files. New storage
+  helpers reject old schema versions.
 
-Remaining implementation work:
+The frontend adapter is implemented with build-time API-base configuration,
+settings-driven search gating, dictionary resolution, manual retry/backoff,
+partial/truncated hints, and stale-response protection. It retains a selectable
+legacy DBLP adapter and existing shared-link encoding. Playwright checks cover
+contract fixtures and real full-v2 search/bibliographies; no frontend unit-test
+framework was added.
 
-1. Implement the frontend adapter and end-to-end rendering tests. Wire types,
-   fixture/HTTP tests, and bounded read-only service queries are implemented.
-2. Benchmark search, large bibliographies, and memory use on the full artifact.
-   [Service documentation](service.md) lists the initial worker/candidate/byte/time
-   budgets; these need full-scale measurement and tuning, not protocol changes.
+Remaining measurement work: cold-cache search, very large/concurrent
+bibliographies, sustained load, and memory use. [Service documentation](service.md)
+lists the initial worker/candidate/byte/time budgets and observed smoke results;
+these need full-scale measurement and tuning, not protocol changes.
 

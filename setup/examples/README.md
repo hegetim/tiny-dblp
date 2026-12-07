@@ -6,8 +6,9 @@
 
 `extract_dev_dataset` selects a small, feature-oriented graph of real DBLP
 triples. It is an offline development utility, **not** the production importer.
-Its dependencies are dev-dependencies and are not linked into either server or
-normal setup executable.
+Its sampling code is compiled only as a Cargo example, not into the normal setup
+or service executable. It shares setup's RDF dependencies; the service does not
+link those dependencies.
 
 ```sh
 cargo run --release -p tiny-dblp-setup --example extract_dev_dataset -- \

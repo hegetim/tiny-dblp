@@ -317,11 +317,13 @@ Any subsequent builder changes to names require another rebuild.
 For partial input, construct quoted/escaped token-prefix expressions, conceptually
 `"thomas"* AND "d"*`, rather than treating user input as raw FTS syntax. Tokens can
 match anywhere in the name, so `Thomas C. van Dijk` is a candidate. Rank candidate
-aliases in Rust, then deduplicate by person ID.
+aliases with FTS5 BM25 scores, then select the best name per PID and apply the
+agreed score/preferred-name/PID/alias tie-breaks in Rust.
 
 `unicode61` provides its documented case handling and Latin diacritic removal;
-it is not general transliteration or full Unicode case folding. Explicit matching
-rules for initials and non-Latin scripts remain future refinements.
+it is not general transliteration or full Unicode case folding. Matching uses
+the tokenizer's defined prefix behavior for initials and non-Latin scripts;
+custom transliteration and concatenated-initial expansion are deferred.
 
 No typo-specific index is included in the current schema. Add one only after prefix/alias
 search works and full-scale measurements justify its design.
@@ -352,13 +354,14 @@ records before populating final tables, rather than relying on runtime deletion.
 ## 7. Staging and publication of a build
 
 Staging is a separate, disposable SQLite file or equivalent disk-backed store.
-It must handle arbitrary triple order and forward references. Its eventual schema
-will retain only selected predicates and identifiers needed to resolve people,
-author signatures, affiliations, venues, and supported publications.
+It handles arbitrary triple order and forward references. The implemented
+`facts` projection and `candidates` table retain only selected predicates and
+identifiers needed to resolve people, author signatures, affiliations, venues,
+and supported publications; see [the importer](import.md).
 
-Do not ship staging tables or raw RDF. Populate the serving database in dependency
-order: people, names/affiliations, publications (including selected links), and
-credits. Insert only people identified as participating in finalized publications.
+Do not ship staging tables or raw RDF. Populate publication and identity parents
+before their credits, resolving each retained publication without first loading
+all people into memory. Insert only people participating in retained publications.
 
 Before publication:
 
@@ -369,8 +372,9 @@ Before publication:
   unresolved credits, duplicate PIDs within a paper, and source inconsistencies.
 - Rebuild/check FTS; run optimizer statistics collection (`ANALYZE`/appropriate
   `PRAGMA optimize`) after loading/indexing.
-- Set `complete = 1` only after successful validation and close the database
-  cleanly. Do not distribute a database dependent on an uncheckpointed WAL file.
+- Cache retained publication/author counts and set `complete = 1` atomically
+  after successful validation. Close/sync the DELETE-journal database cleanly
+  before publication.
 
 The service opens the main database read-only and checks `application_id`,
 `user_version`, and the singleton complete marker at startup. Full integrity
@@ -390,8 +394,9 @@ mismatches are explicit errors, never silently accepted.
    when the preferred-name field is absent. The importer conservatively aborts
    if a retained publication requires a PID with no usable name at all; no
    signature-name heuristic or silent identity substitution is applied.
-5. **Ordering:** return publications by ascending year then DBLP key, and credits
-   by source ordinal.
+5. **Ordering:** return publications by descending year then ascending DBLP key,
+   and credits by source ordinal. Publines sorts the received list by ascending
+   year for storyline construction; that frontend order is not the API order.
 
 The development dataset can validate all normal relationships, homonyms, aliases,
 ambiguity/group classification, and primary/former affiliation handling. Separate
