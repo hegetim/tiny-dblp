@@ -4,7 +4,7 @@
 
 # Tiny DBLP
 
-A lightweight, Publines-specific backend built from official DBLP RDF snapshots.
+A lightweight, [Publines](https://github.com/hegetim/publines)-specific backend built from official DBLP RDF snapshots.
 See [the design document](tiny_dblp.md) for requirements and architecture,
 and [the accepted schema](docs/schema.md) for tables, constraints, and RDF mappings.
 The [API v1 contract](docs/api.md), [decision register](docs/api-decisions.md), and
